@@ -1,0 +1,215 @@
+{
+  "$defs": {
+    "Defaults": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_size": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "transaction_scope": {
+          "const": "batch",
+          "default": "batch",
+          "title": "Transaction Scope",
+          "type": "string"
+        },
+        "error_strategy": {
+          "default": "stop",
+          "enum": [
+            "stop",
+            "skip_record",
+            "quarantine"
+          ],
+          "title": "Error Strategy",
+          "type": "string"
+        },
+        "max_errors": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Max Errors",
+          "type": "integer"
+        },
+        "enable_checkpoint": {
+          "default": true,
+          "title": "Enable Checkpoint",
+          "type": "boolean"
+        },
+        "enable_rollback": {
+          "default": false,
+          "title": "Enable Rollback",
+          "type": "boolean"
+        },
+        "retry": {
+          "$ref": "#/$defs/Retry",
+          "default": {
+            "times": 0,
+            "interval_seconds": 1.0
+          }
+        },
+        "relation_lookup_batch_size": {
+          "default": 500,
+          "exclusiveMinimum": 0,
+          "title": "Relation Lookup Batch Size",
+          "type": "integer"
+        },
+        "enable_bulk_insert": {
+          "default": true,
+          "title": "Enable Bulk Insert",
+          "type": "boolean"
+        },
+        "max_workers": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Workers",
+          "type": "integer"
+        }
+      },
+      "title": "Defaults",
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "properties": {
+        "storage": {
+          "const": "target",
+          "default": "target",
+          "title": "Storage",
+          "type": "string"
+        },
+        "table_prefix": {
+          "default": "_migration_",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]{0,39}$",
+          "title": "Table Prefix",
+          "type": "string"
+        }
+      },
+      "title": "Metadata",
+      "type": "object"
+    },
+    "Retry": {
+      "additionalProperties": false,
+      "properties": {
+        "times": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Times",
+          "type": "integer"
+        },
+        "interval_seconds": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Interval Seconds",
+          "type": "number"
+        }
+      },
+      "title": "Retry",
+      "type": "object"
+    },
+    "TaskRef": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_.-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "file"
+      ],
+      "title": "TaskRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "$Schema"
+    },
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "version": {
+      "default": "1.0",
+      "title": "Version",
+      "type": "string"
+    },
+    "namespace": {
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9_.-]+$",
+      "title": "Namespace",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "defaults": {
+      "$ref": "#/$defs/Defaults",
+      "default": {
+        "batch_size": 1000,
+        "transaction_scope": "batch",
+        "error_strategy": "stop",
+        "max_errors": 100,
+        "enable_checkpoint": true,
+        "enable_rollback": false,
+        "retry": {
+          "interval_seconds": 1.0,
+          "times": 0
+        },
+        "relation_lookup_batch_size": 500,
+        "enable_bulk_insert": true,
+        "max_workers": 1
+      }
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata",
+      "default": {
+        "storage": "target",
+        "table_prefix": "_migration_"
+      }
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/TaskRef"
+      },
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "name",
+    "namespace",
+    "tasks"
+  ],
+  "title": "Migration",
+  "type": "object"
+}

@@ -1,0 +1,1129 @@
+{
+  "$defs": {
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "target"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "ConstantRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "constant",
+          "title": "Type",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "constant": {
+          "title": "Constant"
+        }
+      },
+      "required": [
+        "type",
+        "target",
+        "constant"
+      ],
+      "title": "ConstantRelation",
+      "type": "object"
+    },
+    "CustomRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "on_missing": {
+          "default": "error",
+          "enum": [
+            "error",
+            "null",
+            "default",
+            "skip_record"
+          ],
+          "title": "On Missing",
+          "type": "string"
+        },
+        "default": {
+          "default": null,
+          "title": "Default"
+        },
+        "type": {
+          "const": "custom",
+          "title": "Type",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "target",
+        "type",
+        "name"
+      ],
+      "title": "CustomRelation",
+      "type": "object"
+    },
+    "Expand": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "split",
+            "json"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "output": {
+          "minLength": 1,
+          "title": "Output",
+          "type": "string"
+        },
+        "separator": {
+          "default": ",",
+          "minLength": 1,
+          "title": "Separator",
+          "type": "string"
+        },
+        "trim": {
+          "default": true,
+          "title": "Trim",
+          "type": "boolean"
+        },
+        "ignore_empty": {
+          "default": true,
+          "title": "Ignore Empty",
+          "type": "boolean"
+        },
+        "distinct": {
+          "default": true,
+          "title": "Distinct",
+          "type": "boolean"
+        },
+        "cast": {
+          "anyOf": [
+            {
+              "enum": [
+                "int",
+                "str"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cast"
+        }
+      },
+      "required": [
+        "type",
+        "source",
+        "output"
+      ],
+      "title": "Expand",
+      "type": "object"
+    },
+    "FieldMapping": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "sources": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sources"
+        },
+        "constant": {
+          "default": null,
+          "title": "Constant"
+        },
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "default": {
+          "default": null,
+          "title": "Default"
+        },
+        "dictionary": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dictionary"
+        },
+        "dictionary_file": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dictionary File"
+        },
+        "on_unmapped": {
+          "default": "error",
+          "enum": [
+            "error",
+            "default",
+            "keep"
+          ],
+          "title": "On Unmapped",
+          "type": "string"
+        },
+        "transforms": {
+          "items": {
+            "$ref": "#/$defs/TransformConfig"
+          },
+          "title": "Transforms",
+          "type": "array"
+        }
+      },
+      "required": [
+        "target"
+      ],
+      "title": "FieldMapping",
+      "type": "object"
+    },
+    "Filter": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "minLength": 1,
+          "title": "Field",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "ne",
+            "gt",
+            "ge",
+            "lt",
+            "le",
+            "in",
+            "not_in",
+            "is_null",
+            "is_not_null"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "field",
+        "operator"
+      ],
+      "title": "Filter",
+      "type": "object"
+    },
+    "Hooks": {
+      "additionalProperties": false,
+      "properties": {
+        "before_transform": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Before Transform",
+          "type": "array"
+        },
+        "after_transform": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "After Transform",
+          "type": "array"
+        },
+        "before_write": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Before Write",
+          "type": "array"
+        }
+      },
+      "title": "Hooks",
+      "type": "object"
+    },
+    "IdRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "on_missing": {
+          "default": "error",
+          "enum": [
+            "error",
+            "null",
+            "default",
+            "skip_record"
+          ],
+          "title": "On Missing",
+          "type": "string"
+        },
+        "default": {
+          "default": null,
+          "title": "Default"
+        },
+        "type": {
+          "enum": [
+            "id_mapping",
+            "self_reference",
+            "deferred"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "title": "Source"
+        },
+        "reference_task": {
+          "minLength": 1,
+          "title": "Reference Task",
+          "type": "string"
+        },
+        "reference_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Field"
+        },
+        "root_values": {
+          "items": {},
+          "title": "Root Values",
+          "type": "array"
+        },
+        "phase": {
+          "default": "immediate",
+          "enum": [
+            "immediate",
+            "deferred"
+          ],
+          "title": "Phase",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "type",
+        "source",
+        "reference_task"
+      ],
+      "title": "IdRelation",
+      "type": "object"
+    },
+    "IdStrategy": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "preserve",
+            "uuid4",
+            "uuid5",
+            "database",
+            "custom",
+            "lookup"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Namespace"
+        },
+        "source_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Fields"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "match_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Fields"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "IdStrategy",
+      "type": "object"
+    },
+    "Lookup": {
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "minLength": 1,
+          "title": "Table",
+          "type": "string"
+        },
+        "match_field": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Field"
+        },
+        "conditions": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "title": "Conditions",
+          "type": "array"
+        },
+        "return_field": {
+          "minLength": 1,
+          "title": "Return Field",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "return_field"
+      ],
+      "title": "Lookup",
+      "type": "object"
+    },
+    "LookupRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "on_missing": {
+          "default": "error",
+          "enum": [
+            "error",
+            "null",
+            "default",
+            "skip_record"
+          ],
+          "title": "On Missing",
+          "type": "string"
+        },
+        "default": {
+          "default": null,
+          "title": "Default"
+        },
+        "type": {
+          "const": "lookup",
+          "title": "Type",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "lookup": {
+          "$ref": "#/$defs/Lookup"
+        },
+        "on_multiple": {
+          "const": "error",
+          "default": "error",
+          "title": "On Multiple",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "type",
+        "lookup"
+      ],
+      "title": "LookupRelation",
+      "type": "object"
+    },
+    "Options": {
+      "additionalProperties": false,
+      "properties": {
+        "batch_size": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "transaction_scope": {
+          "const": "batch",
+          "default": "batch",
+          "title": "Transaction Scope",
+          "type": "string"
+        },
+        "error_strategy": {
+          "default": "stop",
+          "enum": [
+            "stop",
+            "skip_record",
+            "quarantine"
+          ],
+          "title": "Error Strategy",
+          "type": "string"
+        },
+        "max_errors": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Max Errors",
+          "type": "integer"
+        },
+        "enable_checkpoint": {
+          "default": true,
+          "title": "Enable Checkpoint",
+          "type": "boolean"
+        },
+        "enable_rollback": {
+          "default": false,
+          "title": "Enable Rollback",
+          "type": "boolean"
+        },
+        "retry": {
+          "$ref": "#/$defs/Retry",
+          "default": {
+            "times": 0,
+            "interval_seconds": 1.0
+          }
+        },
+        "relation_lookup_batch_size": {
+          "default": 500,
+          "exclusiveMinimum": 0,
+          "title": "Relation Lookup Batch Size",
+          "type": "integer"
+        },
+        "enable_bulk_insert": {
+          "default": true,
+          "title": "Enable Bulk Insert",
+          "type": "boolean"
+        }
+      },
+      "title": "Options",
+      "type": "object"
+    },
+    "Retry": {
+      "additionalProperties": false,
+      "properties": {
+        "times": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Times",
+          "type": "integer"
+        },
+        "interval_seconds": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Interval Seconds",
+          "type": "number"
+        }
+      },
+      "title": "Retry",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "default": "table",
+          "enum": [
+            "table",
+            "sql"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "table": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table"
+        },
+        "sql_file": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sql File"
+        },
+        "primary_key": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Primary Key",
+          "type": "array"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cursor"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/Filter"
+          },
+          "title": "Filters",
+          "type": "array"
+        }
+      },
+      "required": [
+        "primary_key"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "table": {
+          "minLength": 1,
+          "title": "Table",
+          "type": "string"
+        },
+        "primary_key": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Primary Key",
+          "type": "array"
+        },
+        "write_mode": {
+          "default": "insert",
+          "enum": [
+            "insert",
+            "update",
+            "upsert"
+          ],
+          "title": "Write Mode",
+          "type": "string"
+        },
+        "id_strategy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IdStrategy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "conflict_keys": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Conflict Keys"
+        },
+        "on_existing_mapping": {
+          "default": "skip",
+          "enum": [
+            "skip",
+            "update",
+            "error"
+          ],
+          "title": "On Existing Mapping",
+          "type": "string"
+        }
+      },
+      "required": [
+        "table",
+        "primary_key"
+      ],
+      "title": "Target",
+      "type": "object"
+    },
+    "TransformConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "TransformConfig",
+      "type": "object"
+    },
+    "Validation": {
+      "additionalProperties": false,
+      "properties": {
+        "not_null": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Not Null",
+          "type": "array"
+        },
+        "max_length": {
+          "additionalProperties": {
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Max Length",
+          "type": "object"
+        },
+        "validators": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Validators",
+          "type": "array"
+        },
+        "compare_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compare Fields"
+        },
+        "sum_fields": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Sum Fields",
+          "type": "array"
+        }
+      },
+      "title": "Validation",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "$Schema"
+    },
+    "id": {
+      "maxLength": 128,
+      "pattern": "^[a-zA-Z0-9_.-]+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "default": "",
+      "title": "Name",
+      "type": "string"
+    },
+    "description": {
+      "default": "",
+      "title": "Description",
+      "type": "string"
+    },
+    "draft": {
+      "default": false,
+      "title": "Draft",
+      "type": "boolean"
+    },
+    "depends_on": {
+      "items": {
+        "maxLength": 128,
+        "pattern": "^[a-zA-Z0-9_.-]+$",
+        "type": "string"
+      },
+      "title": "Depends On",
+      "type": "array"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "target": {
+      "$ref": "#/$defs/Target"
+    },
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/FieldMapping"
+      },
+      "title": "Fields",
+      "type": "array"
+    },
+    "relations": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "constant": "#/$defs/ConstantRelation",
+            "custom": "#/$defs/CustomRelation",
+            "deferred": "#/$defs/IdRelation",
+            "id_mapping": "#/$defs/IdRelation",
+            "lookup": "#/$defs/LookupRelation",
+            "self_reference": "#/$defs/IdRelation"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/IdRelation"
+          },
+          {
+            "$ref": "#/$defs/LookupRelation"
+          },
+          {
+            "$ref": "#/$defs/ConstantRelation"
+          },
+          {
+            "$ref": "#/$defs/CustomRelation"
+          }
+        ]
+      },
+      "title": "Relations",
+      "type": "array"
+    },
+    "expand": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Expand"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "record_key": {
+      "anyOf": [
+        {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Record Key"
+    },
+    "hooks": {
+      "$ref": "#/$defs/Hooks",
+      "default": {
+        "before_transform": [],
+        "after_transform": [],
+        "before_write": []
+      }
+    },
+    "validation": {
+      "$ref": "#/$defs/Validation",
+      "default": {
+        "not_null": [],
+        "max_length": {},
+        "validators": [],
+        "compare_fields": null,
+        "sum_fields": []
+      }
+    },
+    "handler": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Handler"
+    },
+    "options": {
+      "$ref": "#/$defs/Options",
+      "default": {
+        "batch_size": 1000,
+        "transaction_scope": "batch",
+        "error_strategy": "stop",
+        "max_errors": 100,
+        "enable_checkpoint": true,
+        "enable_rollback": false,
+        "retry": {
+          "interval_seconds": 1.0,
+          "times": 0
+        },
+        "relation_lookup_batch_size": 500,
+        "enable_bulk_insert": true
+      }
+    }
+  },
+  "required": [
+    "id",
+    "source",
+    "target"
+  ],
+  "title": "Task",
+  "type": "object"
+}
