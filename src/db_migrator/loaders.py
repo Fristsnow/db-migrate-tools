@@ -25,8 +25,15 @@ def upsert_keys(conn, binding, items):
             raise RecordError("COLLATION_MISMATCH", stage="write")
         item = keys[key]
         pk = pick(row, spec.primary_key)
-        if item.existing and serialize_key(pk) != serialize_key(item.existing):
+        if item.existing and serialize_key(pk) != serialize_key(
+            pick(item.existing, spec.primary_key)
+        ):
             raise RecordError("MAPPING_CONFLICT", stage="write")
+        # A business-key upsert must not rotate identifiers already in use.
+        if not item.existing:
+            for name in binding.generated:
+                if row[name] is not None:
+                    item.data[name] = item.generated[name] = row[name]
         item.key = pk
         item.data.update(pk)
         updates.add(item.digest)

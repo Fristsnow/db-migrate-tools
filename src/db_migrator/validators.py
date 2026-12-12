@@ -7,6 +7,7 @@ from .extractors import source_query
 from .mappers.field import RecordError
 from .schemas.mapping import Task
 from .schemas.relation import CustomRelation, IdRelation, LookupRelation
+from .transformers import check_uuid_column
 
 
 @dataclass
@@ -15,6 +16,7 @@ class Binding:
     query: sa.Select
     target: sa.Table
     lookups: dict[str, sa.Table]
+    generated: set[str]
 
 
 def unique_keys(table):
@@ -98,10 +100,8 @@ def bind(source, target, plan, task):
         if strategy.type == "preserve":
             inputs.add(strategy.source or task.source.primary_key[0])
         inputs.update(strategy.source_fields or [])
-        if strategy.type.startswith("uuid") and not isinstance(
-            table.c[pk].type, (sa.String, sa.Uuid)
-        ):
-            raise ValueError(f"{task.id} UUID 目标列类型不兼容")
+        if strategy.type.startswith("uuid"):
+            check_uuid_column(table.c[pk])
         if strategy.type == "database":
             if table.autoincrement_column is not table.c[pk] and table.c[pk].server_default is None:
                 raise ValueError(f"{task.id} 数据库主键缺少自增或默认值")
@@ -140,6 +140,10 @@ def bind(source, target, plan, task):
     ):
         raise ValueError(f"{task.id} conflict_keys 需对应已映射的唯一约束")
     for field in task.fields:
+        registry.transform_registry.validate_field(field)
+        for step in field.transforms:
+            if check := registry.transform_registry.target_checks.get(step.name):
+                check(table.c[field.target], **step.params)
         if (
             field.source
             and field.source in query.selected_columns
@@ -169,7 +173,11 @@ def bind(source, target, plan, task):
             and not table.c[r.target].nullable
         ):
             raise ValueError(f"{task.id}.{r.target} 不能使用 NULL 占位")
-    return Binding(task, query, table, lookups)
+    generated = registry.transform_registry.generated_fields(task.fields)
+    for name in generated:
+        if table.c[name].foreign_keys:
+            raise ValueError(f"{task.id}.{name} 是外键，请通过 relations 引用已生成的值")
+    return Binding(task, query, table, lookups, generated)
 
 
 def validate_record(binding, row):

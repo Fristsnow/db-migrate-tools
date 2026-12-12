@@ -119,12 +119,12 @@ class Resolver:
             pending[rel.target] = digest
             return None
         ref = cache[rel.target].get(digest)
-        return ref[rel.reference_field] if ref else missing(rel)
+        return ref[rel.reference_field] if ref and rel.reference_field in ref else missing(rel)
 
     def remember(self, task, items):
         for item in items:
             if task.id in self.referenced_tasks:
-                self.memory[task.id][item.digest] = item.key
+                self.memory[task.id][item.digest] = item.mapped_values
             if task.target.table in self.lookup_tables:
                 self.simulated[task.target.table].append(item.data)
             for name, digest in item.pending.items():
@@ -142,7 +142,8 @@ class Resolver:
                     if tid == task.id and field == rel.target
                 }
                 with engine.connect() as conn:
-                    if hashes - self.mappings(conn, rel.reference_task, hashes).keys():
+                    refs = self.mappings(conn, rel.reference_task, hashes)
+                    if any(rel.reference_field not in refs.get(key, {}) for key in hashes):
                         missing(rel)
                 continue
             condition = sa.and_(self.repo.where(queue, task.id), queue.c.field == rel.target)
@@ -162,7 +163,11 @@ class Resolver:
                     )
                     for row in rows:
                         ref = refs.get(row["reference_hash"])
-                        value = ref[rel.reference_field] if ref else missing(rel)
+                        value = (
+                            ref[rel.reference_field]
+                            if ref and rel.reference_field in ref
+                            else missing(rel)
+                        )
                         update = (
                             table.update()
                             .where(match(table, decode_key(table, row["target_key"])))

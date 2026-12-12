@@ -30,7 +30,42 @@ class Registry:
         return self.get(name)(*args, **kwargs)
 
 
-transform_registry = Registry()
+class TransformRegistry(Registry):
+    """Field transforms may opt into persisting their output with the ID mapping."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.generate_once: set[str] = set()
+        self.target_checks: dict[str, Callable] = {}
+
+    def register(self, name, *, generate_once=False, validate_target=None):
+        register = super().register(name)
+
+        def decorator(func):
+            register(func)
+            if generate_once:
+                self.generate_once.add(name)
+            if validate_target:
+                self.target_checks[name] = validate_target
+            return func
+
+        return decorator
+
+    def generated_fields(self, fields):
+        return {
+            field.target
+            for field in fields
+            if any(step.name in self.generate_once for step in field.transforms)
+        }
+
+    def validate_field(self, field):
+        for index, step in enumerate(field.transforms):
+            self.check(step.name, None, **step.params)
+            if step.name in self.generate_once and index != len(field.transforms) - 1:
+                raise ValueError(f"{field.target} 的一次性生成器必须是最后一个转换步骤")
+
+
+transform_registry = TransformRegistry()
 hooks = Registry()
 validators = Registry()
 handlers = Registry()

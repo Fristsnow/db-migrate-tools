@@ -11,7 +11,10 @@ class Model(BaseModel):
 
 
 class TransformConfig(Model):
-    name: Name
+    name: Name = Field(
+        description="已注册的字段转换器。uuid4 按记录和目标字段独立生成并持久化 UUIDv4。",
+        examples=["trim", "uuid4"],
+    )
     params: dict[str, Any] = Field(default_factory=dict)
 
 

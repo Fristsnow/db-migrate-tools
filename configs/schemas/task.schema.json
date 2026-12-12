@@ -878,6 +878,11 @@
       "additionalProperties": false,
       "properties": {
         "name": {
+          "description": "已注册的字段转换器。uuid4 按记录和目标字段独立生成并持久化 UUIDv4。",
+          "examples": [
+            "trim",
+            "uuid4"
+          ],
           "minLength": 1,
           "title": "Name",
           "type": "string"

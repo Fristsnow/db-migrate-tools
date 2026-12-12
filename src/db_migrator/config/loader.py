@@ -33,8 +33,7 @@ class Plan:
 
 def validate_plugins(task):
     for field in task.fields:
-        for step in field.transforms:
-            registry.transform_registry.check(step.name, None, **step.params)
+        registry.transform_registry.validate_field(field)
     for name in task.hooks.before_transform + task.hooks.after_transform + task.hooks.before_write:
         registry.hooks.check(name, None)
     for name in task.validation.validators:
@@ -119,7 +118,8 @@ def load_plan(path: Path | str) -> Plan:
             pk = ref_task.target.primary_key
             if not rel.reference_field and len(pk) == 1:
                 rel.reference_field = pk[0]
-            if rel.reference_field not in pk:
+            generated = registry.transform_registry.generated_fields(ref_task.fields)
+            if rel.reference_field not in pk and rel.reference_field not in generated:
                 raise ValueError(f"{task.id} 需指定有效的 reference_field")
             if rel.phase == "immediate" and ref_task.id not in task.depends_on:
                 task.depends_on.append(ref_task.id)

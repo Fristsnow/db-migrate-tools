@@ -8,7 +8,7 @@ from loguru import logger
 
 from db_migrator.database.keys import fingerprint, pick
 from db_migrator.extractors import read_page
-from db_migrator.loaders import write
+from db_migrator.loaders import upsert_keys, write
 from db_migrator.mappers.field import RecordError, SkipRecord
 
 from .pipeline import Pipeline
@@ -145,6 +145,8 @@ class Executor:
         with self.engine.connect() if simulate else self.engine.begin() as conn:
             items = self.pipeline.prepare(conn, rows, fail, skip)
             if simulate:
+                if self.binding.generated and task.target.write_mode == "upsert":
+                    upsert_keys(conn, self.binding, items)
                 self.resolver.remember(task, items)
                 if self.sample is None and items:
                     self.sample = {

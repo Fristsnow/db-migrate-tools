@@ -21,6 +21,12 @@ class Item:
     data: dict = field(default_factory=dict)
     pending: dict = field(default_factory=dict)
     key: dict = field(default_factory=dict)
+    generated: dict = field(default_factory=dict)
+
+    @property
+    def mapped_values(self):
+        # An upsert can resolve to a pre-existing primary key after transformation.
+        return self.generated | self.key if self.generated else self.key
 
 
 def apply_hooks(names, row):
@@ -165,7 +171,12 @@ class Pipeline:
     def transform(self, conn, item, cache):
         task = self.task
         table = self.binding.target
-        item.data = self.mapper.map_record(item.raw, task.fields)
+        generated = self.binding.generated
+        item.data = self.mapper.map_record(
+            item.raw, task.fields, existing=item.existing, generated=generated
+        )
+        if generated:
+            item.generated = pick(item.data, generated)
         if strategy := task.target.id_strategy:
             value = self.generate(conn, item)
             if value is not None or strategy.type != "database":
@@ -181,8 +192,13 @@ class Pipeline:
             validate_record(self.binding, item.data)
         if not {f.target for f in task.fields + task.relations} <= item.data.keys():
             raise RecordError("HOOK_REMOVED_FIELD")
+        for name, value in item.generated.items():
+            if item.data[name] != value:
+                raise RecordError("GENERATED_FIELD_CHANGED", name, "validation")
         for key, value in item.data.items():
             item.data[key] = typed(table.c[key], value)
+        if generated:
+            item.generated = pick(item.data, generated)
         if not (
             strategy
             and strategy.type == "database"
@@ -191,5 +207,7 @@ class Pipeline:
             and not self.resolver.simulate
         ):
             item.key = pick(item.data, task.target.primary_key)
-            if item.existing and serialize_key(item.key) != serialize_key(item.existing):
+            if item.existing and serialize_key(item.key) != serialize_key(
+                pick(item.existing, task.target.primary_key)
+            ):
                 raise RecordError("PRIMARY_KEY_CHANGED")

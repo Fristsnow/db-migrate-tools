@@ -1,8 +1,10 @@
 """Opt-in compensation for a recent, insert-only migration."""
 
+import json
+
 import sqlalchemy as sa
 
-from db_migrator.database.keys import decode_key, fetch_rows, fingerprint, match
+from db_migrator.database.keys import fetch_rows, fingerprint, match, typed
 
 
 def snapshot(conn, repo, binding, run_id, items):
@@ -60,7 +62,10 @@ def rollback_run(manager, run_id, apply=False):
             query = sa.select(m.c.target_key, u.c.row_hash).select_from(join).where(where)
             n = 0
             for target_key, expected in conn.execute(query):
-                key = decode_key(table, target_key)
+                mapped = json.loads(target_key)
+                key = {
+                    name: typed(table.c[name], mapped.get(name)) for name in task.target.primary_key
+                }
                 if (
                     not key
                     or set(key) != set(table.primary_key.columns.keys())

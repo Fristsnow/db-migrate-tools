@@ -39,11 +39,18 @@ def map_value(row, field: FieldMapping):
 
 
 class FieldMapper:
-    def map_record(self, source_record, fields):
+    def map_record(self, source_record, fields, *, existing=None, generated=None):
+        if generated is None:
+            generated = transform_registry.generated_fields(fields)
         result = {}
         for field in fields:
             try:
-                result[field.target] = map_value(source_record, field)
+                if existing is not None and field.target in generated:
+                    if field.target not in existing:
+                        raise RecordError("MISSING_GENERATED_VALUE", field.target)
+                    result[field.target] = existing[field.target]
+                else:
+                    result[field.target] = map_value(source_record, field)
             except RecordError:
                 raise
             except Exception as exc:

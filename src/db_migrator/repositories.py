@@ -162,18 +162,28 @@ class Repository:
         pending = []
         t = self.deferred
         for item in items:
-            key = serialize_key(item.key)
-            base = dict(
-                **self.scope(task.id), source_hash=item.digest, run_id=run_id, target_key=key
-            )
+            base = dict(**self.scope(task.id), source_hash=item.digest, run_id=run_id)
             if not item.existing:
-                rows.append(dict(**base, source_key=serialize_key(item.source_key)))
+                rows.append(
+                    dict(
+                        **base,
+                        source_key=serialize_key(item.source_key),
+                        target_key=serialize_key(item.mapped_values),
+                    )
+                )
             elif task.deferred:
                 conn.execute(
                     t.delete().where(self.where(t, task.id), t.c.source_hash == item.digest)
                 )
             for field, reference in item.pending.items():
-                pending.append(dict(**base, field=field, reference_hash=reference))
+                pending.append(
+                    dict(
+                        **base,
+                        field=field,
+                        reference_hash=reference,
+                        target_key=serialize_key(item.key),
+                    )
+                )
         if rows:
             conn.execute(self.mapping.insert(), rows)
         if pending:

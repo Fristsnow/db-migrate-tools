@@ -1,9 +1,38 @@
 import json
 from datetime import datetime
 from decimal import Decimal, localcontext
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import sqlalchemy as sa
+
 from .core.registry import register_transform
+
+
+def uuid_length(format):
+    if format not in ("canonical", "hex"):
+        raise ValueError("UUID format 仅支持 canonical 或 hex")
+    return 32 if format == "hex" else 36
+
+
+def check_uuid_column(column, *, format="canonical"):
+    length = uuid_length(format)
+    if isinstance(column.type, sa.Uuid):
+        if format == "hex":
+            raise ValueError(f"{column.name} 原生 UUID 列请使用默认格式")
+        return
+    if not isinstance(column.type, sa.String) or (column.type.length or length) < length:
+        raise ValueError(f"{column.name} 应为 UUID 或长度至少 {length} 的字符串列")
+
+
+@register_transform("uuid4", generate_once=True, validate_target=check_uuid_column)
+def generate_uuid4(value, *, format="canonical"):
+    """One independent UUID per mapped record and target column. Preserve nulls."""
+    uuid_length(format)
+    if value is None:
+        return None
+    identifier = uuid4()
+    return identifier.hex if format == "hex" else str(identifier)
 
 
 @register_transform("trim")
