@@ -27,11 +27,6 @@
     "table": "sys_user",
     "primary_key": ["id"],
     "write_mode": "insert",
-
-    "id_strategy": {
-      "type": "uuid4"
-    },
-
     "on_existing_mapping": "skip"
   },
 
@@ -93,6 +88,11 @@
     {
       "target": "source_type",
       "constant": "LEGACY_SYSTEM"
+    },
+    {
+      "source": "user_id",
+      "target": "id",
+      "transforms": [{"name": "uuid4"}]
     }
   ],
 

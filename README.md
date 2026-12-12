@@ -83,6 +83,45 @@ uv run migrate verify --task user_role
 - `expand.type` 支持 `split` 和 `json` 数组，`record_key` 必须包含源主键与展开列。断点跟踪源记录，映射和成功计数按展开后的输出记录计算。
 - `defaults.max_workers` 默认为 1。调高后 MySQL 和 PostgreSQL 可并行处理同一层的独立任务。请显式填写业务依赖，特别是 lookup 涉及的先后顺序。SQLite 目标、模拟、共享目标表或带 Handler 的同层任务串行处理。
 
+### 自增 ID 转 UUIDv4
+
+在需要生成标识的目标字段上配置 `uuid4`。源主键与游标继续使用旧库的整数列。以下任务从同一个旧编号生成两个不同的 UUID，同时原样保留一份旧编号。
+
+```json
+{
+  "id": "asset",
+  "source": {"table": "legacy_asset", "primary_key": ["serial_no"]},
+  "target": {"table": "asset", "primary_key": ["asset_uid"]},
+  "fields": [
+    {"source": "serial_no", "target": "asset_uid", "transforms": [{"name": "uuid4"}]},
+    {"source": "serial_no", "target": "public_uid",
+     "transforms": [{"name": "uuid4", "params": {"format": "hex"}}]},
+    {"source": "serial_no", "target": "legacy_no"}
+  ]
+}
+```
+
+- 默认生成带连字符的 36 位 UUIDv4 字符串，支持原生 UUID 列和足够长的文本列。`format=hex` 输出 32 位十六进制字符串。源值为 `0` 时正常生成，为 `null` 时保留空值。生成器放在该字段转换链的最后。
+- 生成规则适用于单列主键、复合主键中的某列和普通标识列。旧的 `target.id_strategy` 继续支持单列主键，两处不能同时给同一列赋值。示例见 [用户字段规则](configs/mappings/system/user.json) 和 [部门主键策略](configs/mappings/system/department.json)。
+- 首次写入时，生成值与主键一起保存到 `_migration_id_mapping.target_key`。映射按命名空间、任务、`record_key` 和目标列区分。重跑、续迁、更新和核对复用已提交的值。相同输入值出现在不同记录时会独立生成。模拟不会保留新生成的 UUID。按业务键 Upsert 命中已有记录时，保留该记录非空的标识。
+- 要让子表引用同一个 UUID，请将子表中的旧编号配置为 `relations` 的输入。下例中 `old_asset_no` 对应父任务的 `serial_no`，`reference_field` 显式选择父任务生成的非主键列。引用单列主键 `asset_uid` 时可省略 `reference_field`。请为作为外键目标的列建立唯一约束。
+
+```json
+{
+  "type": "id_mapping",
+  "source": "old_asset_no",
+  "target": "asset_public_uid",
+  "reference_task": "asset",
+  "reference_field": "public_uid"
+}
+```
+
+生成映射草稿时可重复指定目标列。只为明确选中的列添加 UUIDv4 规则，长度为 32 的文本列自动使用 `hex`。
+
+```powershell
+uv run migrate mapping generate --source-table legacy_asset --target-table asset --uuid4-field asset_uid --uuid4-field public_uid --output configs/mappings/asset.draft.json
+```
+
 ## 断点、错误和核对
 
 | 命令 | 行为 |
@@ -106,7 +145,7 @@ uv run migrate verify --task user_role
 
 | 装饰器 | 回调约定 |
 |---|---|
-| `register_transform` | `(value, **params)` 返回转换值 |
+| `register_transform` | `(value, **params)` 返回转换值。自定义标识生成器可用 `@register_transform("my_code", generate_once=True)` 持久化生成值，避免重复调用。仅用于可保存到映射表的非敏感标识。 |
 | `register_hook` | `(record)` 原地修改或返回新字典。支持 before_transform、after_transform、before_write，写前修改后再次校验 |
 | `register_validator` | `(record)` 返回 False 或抛出异常表示失败 |
 | `register_relation`、`register_id` | 分别用 `(source, **params)`、`(source)` 生成关系值或主键 |
