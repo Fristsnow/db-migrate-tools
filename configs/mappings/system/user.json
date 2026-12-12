@@ -1,0 +1,132 @@
+{
+  "$schema": "../../schemas/task.schema.json",
+  "id": "user",
+  "name": "用户数据迁移",
+  "description": "旧系统用户迁移至新系统用户表",
+
+  "depends_on": [
+    "department"
+  ],
+
+  "source": {
+    "type": "table",
+    "table": "old_user",
+    "primary_key": ["user_id"],
+    "cursor": ["user_id"],
+
+    "filters": [
+      {
+        "field": "is_del",
+        "operator": "eq",
+        "value": 0
+      }
+    ]
+  },
+
+  "target": {
+    "table": "sys_user",
+    "primary_key": ["id"],
+    "write_mode": "insert",
+
+    "id_strategy": {
+      "type": "uuid4"
+    },
+
+    "on_existing_mapping": "skip"
+  },
+
+  "fields": [
+    {
+      "source": "user_name",
+      "target": "username",
+      "required": true,
+      "transforms": [
+        {
+          "name": "trim"
+        }
+      ]
+    },
+    {
+      "source": "real_name",
+      "target": "display_name",
+      "transforms": [
+        {
+          "name": "trim"
+        }
+      ],
+      "default": "未知用户"
+    },
+    {
+      "source": "mobile",
+      "target": "phone",
+      "transforms": [
+        {
+          "name": "normalize_phone"
+        }
+      ]
+    },
+    {
+      "source": "sex",
+      "target": "gender",
+      "dictionary": {
+        "0": "FEMALE",
+        "1": "MALE"
+      },
+      "on_unmapped": "default",
+      "default": "UNKNOWN"
+    },
+    {
+      "source": "state",
+      "target": "enabled",
+      "dictionary_file": "dictionaries/status.json",
+      "on_unmapped": "error"
+    },
+    {
+      "source": "create_time",
+      "target": "created_at",
+      "transforms": [
+        {
+          "name": "to_datetime"
+        }
+      ]
+    },
+    {
+      "target": "source_type",
+      "constant": "LEGACY_SYSTEM"
+    }
+  ],
+
+  "relations": [
+    {
+      "type": "id_mapping",
+      "source": "dept_id",
+      "target": "department_id",
+      "reference_task": "department",
+      "required": false,
+      "on_missing": "error"
+    }
+  ],
+
+  "hooks": {
+    "before_transform": [],
+    "after_transform": [
+      "user_enrichment"
+    ],
+    "before_write": []
+  },
+
+  "validation": {
+    "not_null": [
+      "username"
+    ],
+    "max_length": {
+      "username": 100,
+      "phone": 30
+    }
+  },
+
+  "options": {
+    "batch_size": 1000,
+    "error_strategy": "stop"
+  }
+}

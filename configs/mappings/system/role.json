@@ -1,0 +1,16 @@
+{
+  "$schema": "../../schemas/task.schema.json",
+  "id": "role",
+  "name": "角色迁移",
+  "source": {"type": "table", "table": "old_role", "primary_key": ["role_id"]},
+  "target": {
+    "table": "sys_role",
+    "primary_key": ["id"],
+    "id_strategy": {
+      "type": "uuid5",
+      "namespace": "b8e1820e-ff65-49b9-a8db-405b44ca30df",
+      "source_fields": ["role_id"]
+    }
+  },
+  "fields": [{"source": "role_name", "target": "name", "transforms": [{"name": "trim"}]}]
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schemas/task.schema.json",
+  "id": "order",
+  "name": "订单迁移",
+  "depends_on": ["user"],
+  "source": {"type": "sql", "sql_file": "sql/order.sql", "primary_key": ["order_id"]},
+  "target": {
+    "table": "sales_order",
+    "primary_key": ["id"],
+    "id_strategy": {"type": "database"}
+  },
+  "fields": [
+    {"source": "amount_cents", "target": "amount", "transforms": [
+      {"name": "to_decimal", "params": {"factor": "0.01", "scale": 2}}
+    ]}
+  ],
+  "relations": [
+    {"type": "id_mapping", "source": "user_id", "target": "user_id", "reference_task": "user"}
+  ],
+  "validation": {"sum_fields": ["amount"]}
+}

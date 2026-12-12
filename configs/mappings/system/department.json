@@ -1,0 +1,42 @@
+{
+  "$schema": "../../schemas/task.schema.json",
+  "id": "department",
+  "name": "部门迁移",
+
+  "depends_on": [],
+
+  "source": {
+    "type": "table",
+    "table": "old_dept",
+    "primary_key": ["dept_id"],
+    "cursor": ["dept_id"]
+  },
+
+  "target": {
+    "table": "sys_department",
+    "primary_key": ["id"],
+    "write_mode": "insert",
+    "id_strategy": {
+      "type": "uuid4"
+    }
+  },
+
+  "fields": [
+    {
+      "source": "dept_name",
+      "target": "name"
+    }
+  ],
+
+  "relations": [
+    {
+      "type": "self_reference",
+      "source": "parent_id",
+      "target": "parent_id",
+      "reference_task": "department",
+      "root_values": [0, null],
+      "phase": "deferred",
+      "on_missing": "error"
+    }
+  ]
+}

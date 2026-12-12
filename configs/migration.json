@@ -1,0 +1,49 @@
+{
+  "$schema": "schemas/migration.schema.json",
+  "name": "legacy_to_v2",
+  "version": "1.0",
+  "namespace": "legacy_v1_to_v2",
+  "description": "旧版本数据库迁移到新版本数据库",
+
+  "defaults": {
+    "max_workers": 1,
+    "batch_size": 1000,
+    "transaction_scope": "batch",
+    "error_strategy": "stop",
+    "max_errors": 100,
+    "enable_checkpoint": true
+  },
+
+  "metadata": {
+    "storage": "target",
+    "table_prefix": "_migration_"
+  },
+
+  "tasks": [
+    {
+      "id": "department",
+      "file": "mappings/system/department.json",
+      "enabled": true
+    },
+    {
+      "id": "role",
+      "file": "mappings/system/role.json",
+      "enabled": true
+    },
+    {
+      "id": "user",
+      "file": "mappings/system/user.json",
+      "enabled": true
+    },
+    {
+      "id": "user_role",
+      "file": "mappings/system/user_role.json",
+      "enabled": true
+    },
+    {
+      "id": "order",
+      "file": "mappings/business/order.json",
+      "enabled": true
+    }
+  ]
+}

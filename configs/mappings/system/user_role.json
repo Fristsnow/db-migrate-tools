@@ -1,0 +1,73 @@
+{
+  "$schema": "../../schemas/task.schema.json",
+  "id": "user_role",
+  "name": "用户角色关联关系迁移",
+
+  "depends_on": [
+    "user",
+    "role"
+  ],
+
+  "source": {
+    "type": "table",
+    "table": "old_user",
+    "primary_key": ["user_id"],
+    "cursor": ["user_id"],
+
+    "filters": [
+      {
+        "field": "is_del",
+        "operator": "eq",
+        "value": 0
+      }
+    ]
+  },
+
+  "expand": {
+    "type": "split",
+    "source": "role_ids",
+    "separator": ",",
+    "output": "legacy_role_id",
+    "trim": true,
+    "ignore_empty": true,
+    "distinct": true,
+    "cast": "int"
+  },
+
+  "record_key": [
+    "user_id",
+    "legacy_role_id"
+  ],
+
+  "target": {
+    "table": "sys_user_role",
+    "primary_key": [
+      "user_id",
+      "role_id"
+    ],
+    "write_mode": "upsert",
+    "conflict_keys": [
+      "user_id",
+      "role_id"
+    ]
+  },
+
+  "fields": [],
+
+  "relations": [
+    {
+      "type": "id_mapping",
+      "source": "user_id",
+      "target": "user_id",
+      "reference_task": "user",
+      "on_missing": "error"
+    },
+    {
+      "type": "id_mapping",
+      "source": "legacy_role_id",
+      "target": "role_id",
+      "reference_task": "role",
+      "on_missing": "error"
+    }
+  ]
+}
