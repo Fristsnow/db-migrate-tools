@@ -2,6 +2,8 @@ from difflib import SequenceMatcher
 
 import sqlalchemy as sa
 
+from .transformers import check_uuid_column
+
 
 def inspect_database(engine):
     inspector = sa.inspect(engine)
@@ -14,9 +16,20 @@ def inspect_database(engine):
     }
 
 
-def compare(source, target, source_table, target_table):
+def compare(source, target, source_table, target_table, *, uuid4_fields=()):
     old = sa.Table(source_table, sa.MetaData(), autoload_with=source, resolve_fks=False)
     new = sa.Table(target_table, sa.MetaData(), autoload_with=target, resolve_fks=False)
+    generated = {}
+    if unknown := set(uuid4_fields) - set(new.c.keys()):
+        raise ValueError(f"未找到指定的 UUID 目标字段 {sorted(unknown)}")
+    for name in uuid4_fields:
+        if new.c[name].foreign_keys:
+            raise ValueError(f"{name} 是外键，应配置 relations 引用父记录")
+        column_type = new.c[name].type
+        compact = isinstance(column_type, sa.String) and column_type.length == 32
+        params = {"format": "hex"} if compact else {}
+        check_uuid_column(new.c[name], **params)
+        generated[name] = {"name": "uuid4", "params": params} if params else {"name": "uuid4"}
 
     def score(a, b):
         if a.name == b.name:
@@ -45,7 +58,17 @@ def compare(source, target, source_table, target_table):
     fields = []
     for b in new.c:
         a = matches.get(b.name)
-        if a is not None:
+        if b.name in generated:
+            # Use the source key as input for new columns with no name match.
+            keys = list(old.primary_key.columns.keys())
+            if a is not None:
+                inputs = {"source": a.name}
+            elif keys:
+                inputs = {"sources": keys}
+            else:
+                raise ValueError(f"{b.name} 没有匹配的源字段或源主键")
+            fields.append({**inputs, "target": b.name, "transforms": [generated[b.name]]})
+        elif a is not None:
             fields.append({"source": a.name, "target": b.name})
         rows.append(
             {

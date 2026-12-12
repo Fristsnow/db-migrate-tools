@@ -315,10 +315,15 @@ def generate(
     source_table: Annotated[str, typer.Option()],
     target_table: Annotated[str, typer.Option()],
     output: Annotated[Path, typer.Option()],
+    uuid4_field: Annotated[
+        list[str] | None, typer.Option("--uuid4-field", help="指定生成 UUIDv4 的目标列，可重复传入")
+    ] = None,
 ):
     """生成需要人工审核的映射草稿，拒绝覆盖现有文件。"""
     with connections(ctx) as pair:
-        draft = analyzer.compare(pair[0], pair[1], source_table, target_table)[1]
+        draft = analyzer.compare(
+            pair[0], pair[1], source_table, target_table, uuid4_fields=uuid4_field or []
+        )[1]
     output.parent.mkdir(exist_ok=True, parents=True)
     with output.open("x", encoding="utf-8") as f:
         f.write(dump(draft) + "\n")

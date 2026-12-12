@@ -36,4 +36,31 @@ def test_cli(monkeypatch, tmp_path):
     command("mapping", "generate", *tables, "--output", "draft.json")
     assert json.loads(Path("draft.json").read_text(encoding="utf-8"))["draft"]
     command("mapping", "generate", *tables, "--output", "draft.json", code=1)
+    command(
+        "mapping",
+        "generate",
+        *tables,
+        "--uuid4-field",
+        "id",
+        "--uuid4-field",
+        "source_type",
+        "--output",
+        "ids.json",
+    )
+    fields = json.loads(Path("ids.json").read_text(encoding="utf-8"))["fields"]
+    assert {f["target"] for f in fields if f.get("transforms") == [{"name": "uuid4"}]} == {
+        "id",
+        "source_type",
+    }
+    command(
+        "mapping",
+        "generate",
+        *tables,
+        "--uuid4-field",
+        "department_id",
+        "--output",
+        "invalid.json",
+        code=1,
+    )
+    assert not Path("invalid.json").exists()
     command("run", "--task", "unknown", code=1)
