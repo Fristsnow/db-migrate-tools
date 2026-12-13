@@ -14,7 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from db_migrator import analyzer
 from db_migrator.config.loader import load_plan
-from db_migrator.config.settings import SourceDatabaseSettings, TargetDatabaseSettings
+from db_migrator.config.settings import SourceDatabaseSettings, TargetDatabaseSettings, driver_name
 from db_migrator.core.manager import MigrationManager
 from db_migrator.core.registry import transform_registry
 from db_migrator.database.engine import databases
@@ -42,7 +42,7 @@ def message(error):
 
 
 def session_url(info):
-    driver = info["driver"]
+    driver = driver_name(info["driver"])
     name = info["database"].strip()
     if not name:
         raise ValueError("请填写数据库名或路径")
@@ -150,9 +150,22 @@ class Studio:
             if url.get_backend_name() == "sqlite" and not Path(url.database or "").is_file():
                 raise ValueError("找不到 SQLite 数据库文件，请检查路径或先创建演示库")
         with databases(urls) as engines:
-            catalog = [
-                dict(**describe(db.url), tables=sa.inspect(db).get_table_names()) for db in engines
-            ]
+            catalog = []
+            for side, db in zip(("源库", "目标库"), engines, strict=True):
+                try:
+                    tables = sa.inspect(db).get_table_names()
+                except sa.exc.OperationalError as error:
+                    code = error.orig.args[0] if getattr(error.orig, "args", ()) else None
+                    hint = "请检查服务、端口、数据库名称和账号权限"
+                    if db.dialect.name == "mysql":
+                        hint = {
+                            1044: "当前账号无权访问该数据库",
+                            1045: "请检查用户名、密码和登录权限",
+                            1049: "请检查数据库名称是否存在",
+                            2003: "请检查 MySQL 服务、主机地址和端口",
+                        }.get(code, hint)
+                    raise ValueError(f"{side}连接失败，{hint}") from None
+                catalog.append(dict(**describe(db.url), tables=tables))
         self.urls = urls
         self.connection = uuid4().hex
         self.mode = "demo" if self.demo else ("session" if body.get("session") else "env")

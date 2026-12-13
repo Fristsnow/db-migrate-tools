@@ -5,8 +5,10 @@ from pathlib import Path
 from shutil import copytree
 from threading import Thread
 from time import monotonic, sleep
+from types import SimpleNamespace
 
 import pytest
+import sqlalchemy as sa
 from typer.testing import CliRunner
 
 from db_migrator.cli import app
@@ -120,6 +122,32 @@ def test_failed_connection_switch_invalidates_target(studio):
     assert not Path("missing.sqlite").exists()
     with pytest.raises(ValueError, match="连接已变化"):
         studio.dispatch("start", dict(opts, mode="run", confirmation=preview["confirmation"]))
+
+
+def test_ui_reports_which_mysql_connection_failed(studio, monkeypatch):
+    studio.demo = False
+    session = {
+        side: {
+            "driver": "mysql",
+            "database": side,
+            "host": "127.0.0.1",
+            "port": 3306,
+            "username": "test",
+        }
+        for side in ("source", "target")
+    }
+
+    def inspect_db(db):
+        assert db.url.drivername == "mysql+pymysql"
+        if db.url.database == "target":
+            raise sa.exc.OperationalError(None, None, Exception(2003, "private details"))
+        return SimpleNamespace(get_table_names=list)
+
+    monkeypatch.setattr(sa, "inspect", inspect_db)
+    with pytest.raises(ValueError, match="目标库连接失败.*端口") as error:
+        studio.dispatch("connect", {"session": session})
+    assert "private details" not in str(error.value)
+    assert studio.connection is None
 
 
 def test_cli_opens_ui_with_selected_configuration(monkeypatch):
