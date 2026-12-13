@@ -3,6 +3,7 @@ import {
   esc,
   json,
   clone,
+  icon,
   list,
   join,
   parse,
@@ -161,7 +162,7 @@ export function editField(ctx, i, seed = {}) {
     i < 0 ? "添加字段映射" : "编辑字段映射",
     `<div class="formgrid">
  ${select("kind", "取值方式", kind, { source: "单个源字段", sources: "多个源字段", constant: "固定值" })}
- ${input("target", "目标字段", f.target, { choices: names(cols.target), required: true })}
+ ${input("target", "目标字段", f.target, { choices: names(cols.target), required: true, readonly: !!ctx.lockedTarget })}
  <div class="wide" id="sourceBox"></div></div>
  <section id="steps"></section>
  <section class="formgrid">
@@ -196,6 +197,7 @@ export function editField(ctx, i, seed = {}) {
       if (fallback !== undefined) out.default = fallback;
       if (enabled(form, "required")) out.required = true;
       await request("check-field", out);
+      if (!form.isConnected) return;
       t.fields ??= [];
       if (i < 0) t.fields.push(out);
       else t.fields[i] = out;
@@ -244,20 +246,206 @@ export const relTypes = {
   id_mapping: "ID 映射",
   self_reference: "自关联",
   deferred: "延迟回填",
-  lookup: "查找目标表",
+  lookup: "查表取值 · 名称转 ID",
   constant: "常量",
   custom: "插件",
 };
+// A lookup compares raw source values with columns on a target-side reference table.
+function lookupUI(box, form, ctx, rule, tasks, sources) {
+  const q = rule.lookup || {};
+  const tables = ctx.catalog?.[1]?.tables || [];
+  const existing = q.conditions?.length
+    ? q.conditions
+    : [{ source: one(rule.source), target: q.match_field }];
+  const terms = clone(existing);
+  let columns = [],
+    loaded = false,
+    busy = false,
+    failed = false;
+  const choose = (key, title, v, values, placeholder, free = false) => {
+    if (free || !values.length)
+      return input(key, title, v, { placeholder, choices: values, required: true });
+    const keys = values.map((x) =>
+      typeof x === "string"
+        ? [x, x]
+        : [x.name, x.name + (x.pk ? " · 主键" : "") + "  " + (x.type || "")],
+    );
+    if (v && !keys.some(([k]) => k === v)) keys.push([v, v + " · 未找到"]);
+    return select(key, title, v || "", Object.fromEntries([["", placeholder], ...keys]));
+  };
+  box.innerHTML = `<div class="wide lookup-box">
+  <div class="lookup-title">${icon("search")}<b>在目标库中查找</b></div>
+  ${choose("table", "关联表", q.table, tables, "请选择目标库中的表")}
+  <div class="lookup-load" role="status"></div>
+  <div id="conditions"></div>
+  ${btn("more-match", "增加匹配条件", "plus", "ghost")}
+  <div id="return"></div><div id="lookupTask"></div>
+  <div id="lookupPreview" aria-live="polite"></div>
+  </div>`;
+  const table = field(form, "table");
+  const name = (key, i) => (i ? key + i : key);
+  function readRows() {
+    return terms.map((_, i) => ({
+      source: val(form, name("source", i)),
+      target: val(form, name("match_field", i)),
+    }));
+  }
+  function preview() {
+    const endpoint = val(form, "table"),
+      result = val(form, "return_field");
+    const pairs = readRows();
+    const summary = $("#lookupPreview", box);
+    const dest = val(form, "target");
+    if (!result || !dest || !endpoint || pairs.some((p) => !p.source || !p.target)) {
+      summary.innerHTML = help(
+        "例如用旧库的部门名称匹配部门表的名称列，取部门表主键写入新库。重名时可增加租户等匹配条件。",
+      );
+    } else {
+      summary.innerHTML = help(
+        "匹配 " +
+          pairs.map((p) => p.source + " = " + endpoint + "." + p.target).join(" 且 ") +
+          "，将 " +
+          endpoint +
+          "." +
+          result +
+          " 写入 " +
+          dest +
+          "。匹配多行时会报错。",
+      );
+    }
+  }
+  function conditions() {
+    const holder = $("#conditions", box);
+    holder.innerHTML = terms
+      .map(
+        (p, i) => `<div class="lookup-term">
+      ${choose(name("source", i), i ? "附加源字段" : "旧库源字段", p.source, sources, "如部门名称", !ctx.cols.source.length)}
+      <b>=</b>
+      ${choose(name("match_field", i), "关联表匹配列", p.target, columns, "选择匹配列")}
+      ${i ? tool("remove-match:" + i, "trash", "删除匹配条件", "danger") : ""}
+    </div>`,
+      )
+      .join("");
+    holder.querySelectorAll("button").forEach(
+      (btn) =>
+        (btn.onclick = () => {
+          terms.splice(0, terms.length, ...readRows());
+          terms.splice(Number(btn.dataset.do.split(":")[1]), 1);
+          conditions();
+          preview();
+        }),
+    );
+  }
+  $("[data-do=more-match]", box).onclick = () => {
+    terms.splice(0, terms.length, ...readRows(), {});
+    conditions();
+    preview();
+  };
+  function returnField(v) {
+    $("#return", box).innerHTML = choose(
+      "return_field",
+      "取哪一列写入目标字段",
+      v,
+      columns,
+      "选择 ID 或其他返回列",
+    );
+  }
+  function dependency() {
+    const parents = tasks.filter((t) => t.id !== ctx.t.id && t.target.table === table.value);
+    const options = Object.fromEntries(
+      parents.map((t) => [t.id, "先执行 " + t.id + " · " + (t.name || t.target.table)]),
+    );
+    const parent = parents.find((t) => ctx.t.depends_on?.includes(t.id));
+    $("#lookupTask", box).innerHTML = parents.length
+      ? select(
+          "lookup_task",
+          "关联表数据来源",
+          parent?.id || "",
+          { "": "使用目标库已有数据", ...options },
+          "若本次需要先迁移关联表，请选择前置任务。已声明的依赖请在任务设置中移除。",
+        )
+      : "";
+  }
+  let ticket = 0;
+  async function load(initial = false) {
+    const id = ++ticket,
+      tableName = table.value;
+    const status = $(".lookup-load", box);
+    columns = [];
+    loaded = false;
+    busy = false;
+    failed = false;
+    if (!initial) {
+      const prev = readRows();
+      terms.forEach((p, i) => {
+        p.source = prev[i].source;
+        p.target = "";
+      });
+    }
+    conditions();
+    returnField(initial ? q.return_field : "");
+    dependency();
+    preview();
+    status.textContent = "";
+    if (!ctx.connection || !tableName) return;
+    busy = true;
+    status.textContent = "正在读取关联表字段…";
+    try {
+      const result = await request("columns", { connection: ctx.connection, target: tableName });
+      if (ticket !== id || !table.isConnected) return;
+      const pk = result.target.filter((c) => c.pk);
+      terms.splice(0, terms.length, ...readRows());
+      const current = val(form, "return_field");
+      columns = result.target;
+      loaded = true;
+      conditions();
+      returnField(current || (pk.length === 1 ? pk[0].name : ""));
+      status.textContent = "";
+      preview();
+    } catch (e) {
+      if (ticket === id && table.isConnected) {
+        failed = true;
+        status.textContent = e.message + "。请重新选择关联表。";
+      }
+    } finally {
+      if (ticket === id) busy = false;
+    }
+  }
+  table.onchange = () => load();
+  box.oninput = preview;
+  field(form, "target").oninput = preview;
+  load(true);
+  return () => {
+    if (busy || failed) throw Error(busy ? "正在读取关联表，请稍候" : "未能读取关联表，请重新选择");
+    const pairs = readRows();
+    const tableName = val(form, "table"),
+      result = val(form, "return_field");
+    if (!tableName || !result || pairs.some((p) => !p.source || !p.target))
+      throw Error("请填写关联表、匹配条件和返回列");
+    if (
+      loaded &&
+      ![result, ...pairs.map((p) => p.target)].every((k) => columns.some((c) => c.name === k))
+    )
+      throw Error("匹配列或返回列不在当前关联表中");
+    if (new Set(pairs.map((p) => p.target)).size !== pairs.length) throw Error("请勿重复选择同一匹配列");
+    const lookup = { table: tableName, return_field: result };
+    if (pairs.length === 1)
+      return { source: pairs[0].source, lookup: { ...lookup, match_field: pairs[0].target } };
+    return { lookup: { ...lookup, conditions: pairs } };
+  };
+}
+
 export function editRelation(ctx, i, seed = {}) {
-  const { t, cols, doc, defs, change, catalog } = ctx,
+  const { t, cols, doc, defs, change } = ctx,
     r = clone(t.relations?.[i] || seed);
   const tasks = doc.tasks.filter((v, j) => v && doc.config.tasks[j].enabled !== false);
   const sources = names(cols.source).concat(t.expand ? [t.expand.output] : []);
+  let readLookup;
   const form = dialog(
     i < 0 ? "添加关联规则" : "编辑关联规则",
     `<div class="formgrid">
  ${select("type", "关联方式", r.type || "id_mapping", relTypes)}
- ${input("target", "写入目标字段", r.target, { choices: names(cols.target), required: true })}
+ ${input("target", "写入目标字段", r.target, { choices: names(cols.target), required: true, readonly: !!ctx.lockedTarget })}
  </div><section class="formgrid" id="match"></section><section class="formgrid" id="missing"></section>`,
     async (form) => {
       const type = val(form, "type"),
@@ -270,14 +458,7 @@ export function editRelation(ctx, i, seed = {}) {
         out.on_missing = val(form, "on_missing");
         if (out.on_missing === "default") out.default = readValue(form, "fallback");
         if (type === "lookup") {
-          const keys = list(val(form, "source")),
-            matches = list(val(form, "match_field"));
-          if (!keys.length || keys.length !== matches.length) throw Error("匹配两端的字段数必须一致");
-          out.lookup = { table: val(form, "table"), return_field: val(form, "return_field") };
-          if (keys.length === 1) {
-            out.source = keys[0];
-            out.lookup.match_field = matches[0];
-          } else out.lookup.conditions = keys.map((source, j) => ({ source, target: matches[j] }));
+          Object.assign(out, readLookup());
         } else if (type === "custom") {
           out.name = val(form, "name");
           out.params = parse(val(form, "params"), "插件参数");
@@ -290,6 +471,11 @@ export function editRelation(ctx, i, seed = {}) {
         }
       }
       await request("check-relation", out);
+      if (!form.isConnected) return;
+      const dependency = val(form, "lookup_task");
+      if (type === "lookup" && dependency && !t.depends_on?.includes(dependency)) {
+        (t.depends_on ??= []).push(dependency);
+      }
       t.relations ??= [];
       if (i < 0) t.relations.push(out);
       else t.relations[i] = out;
@@ -301,6 +487,8 @@ export function editRelation(ctx, i, seed = {}) {
   function draw() {
     const type = val(form, "type"),
       box = $("#match", form);
+    box.oninput = null;
+    field(form, "target").oninput = null;
     const src = (v, hint) =>
       input("source", "本任务源字段", join(v), { choices: sources, required: true, hint });
     if (type === "constant") box.innerHTML = valueInput("constant", "常量", r.constant);
@@ -309,16 +497,7 @@ export function editRelation(ctx, i, seed = {}) {
         input("name", "插件名称", r.name, { required: true }) +
         area("params", "参数", json(r.params || {}));
     else if (type === "lookup") {
-      const q = r.lookup || {};
-      box.innerHTML =
-        input("table", "查找的目标表", q.table, { choices: catalog?.[1].tables, required: true }) +
-        input("return_field", "返回列", q.return_field, { required: true }) +
-        src(q.conditions?.map((c) => c.source) || r.source, "多个字段用逗号分隔") +
-        input("match_field", "查找表匹配列", join(q.conditions?.map((c) => c.target) || q.match_field), {
-          hint: "与左侧字段按顺序一一匹配",
-          required: true,
-        }) +
-        help("如需查找本次迁移写入的表，请在任务设置中声明前置依赖。", "wide");
+      readLookup = lookupUI(box, form, ctx, r, tasks, sources);
     } else {
       const self = type === "self_reference",
         ref = self ? t.id : r.reference_task;
@@ -477,7 +656,7 @@ export function rulesDialog({ t, change }) {
   );
 }
 
-export function taskDialog(ctx, create) {
+export function taskDialog(ctx, create, destination = 2) {
   const { doc, catalog, change } = ctx,
     t = create ? { source: {}, target: {} } : ctx.t,
     s = t.source,
@@ -565,7 +744,7 @@ export function taskDialog(ctx, create) {
         if (!out.depends_on) delete t.depends_on;
         if (!out.name) delete t.name;
       }
-      change(create ? doc.tasks.length - 1 : undefined, 2);
+      change(create ? doc.tasks.length - 1 : undefined, destination);
     },
     create ? "创建任务" : "应用设置",
     "large",
