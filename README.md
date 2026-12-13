@@ -2,6 +2,20 @@
 
 用 JSON 描述迁移任务，用 Python 插件处理项目规则。支持 MySQL、PostgreSQL 和 SQLite。Python 3.12+，使用 uv 管理依赖。
 
+## 启动可视化工作台
+
+安装 uv 后，在 Windows 双击 [start-ui.cmd](start-ui.cmd) 打开工作台。也可以从项目根目录用终端启动。首次使用建议先体验 SQLite 演示模式。
+
+```powershell
+uv run --locked migrate --demo ui
+```
+
+使用自己的数据库时运行 `uv run --locked migrate ui`。界面按 **连接数据库 → 配置任务 → 字段映射 → 关联关系 → 校验与执行** 引导操作。UI 与终端读写同一套 JSON，迁移共用同一个引擎。界面仅监听本机，无需安装 Node.js。
+
+[查看工作台操作指南](docs/ui.md) · [查看字段配置手册](docs/field-config.md)
+
+![字段映射工作台](docs/images/ui-fields.png)
+
 ## 字段配置手册
 
 查看 [逐项使用说明](docs/field-config.md) 或 [结构化 JSON 手册](docs/field-config.json)。每项都列出类型、必填条件、省略时的行为、示例值和用法。首次配置可从 [完整用户任务](configs/mappings/system/user.json) 开始。
