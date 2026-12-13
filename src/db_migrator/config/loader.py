@@ -56,7 +56,8 @@ def unique_pairs(pairs):
     return result
 
 
-def load_plan(path: Path | str) -> Plan:
+def load_plan(path: Path | str, *, drafts: dict[Path, str] | None = None) -> Plan:
+    """Validate the exact text of pending UI edits before replacing any files."""
     import plugins
 
     path = Path(path).resolve()
@@ -68,7 +69,7 @@ def load_plan(path: Path | str) -> Plan:
         file = (path.parent / filename).resolve()
         if not file.is_relative_to(path.parent):
             raise ValueError(f"引用文件超出配置目录 {filename}")
-        data = file.read_text(encoding="utf-8-sig")
+        data = drafts[file] if drafts and file in drafts else file.read_text(encoding="utf-8-sig")
         digest.update(sha256(data.encode()).digest())
         if sql:
             return data
