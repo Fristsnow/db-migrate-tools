@@ -2,6 +2,17 @@
 
 用 JSON 描述迁移任务，用 Python 插件处理项目规则。支持 MySQL、PostgreSQL 和 SQLite。Python 3.12+，使用 uv 管理依赖。
 
+## 字段配置手册
+
+查看 [逐项使用说明](docs/field-config.md) 或 [结构化 JSON 手册](docs/field-config.json)。每项都列出类型、必填条件、省略时的行为、示例值和用法。首次配置可从 [完整用户任务](configs/mappings/system/user.json) 开始。
+
+- [单列映射、默认值和字典](docs/field-config.md#fields)
+- [自增编号转 UUIDv4、多个独立标识和外键复用](docs/field-config.md#uuid)
+- [转换器及参数](docs/field-config.md#transform)
+- [全局配置与任务登记](docs/field-config.md#migration)
+
+维护手册时编辑 `docs/field-config.json`，再执行 `uv run python scripts/render_field_guide.py` 同步阅读版。
+
 ## 在本地演练
 
 从项目根目录执行。已有 `demo/legacy.sqlite` 和 `demo/target.sqlite` 时跳过创建示例库的命令，工具不会覆盖现有库。
