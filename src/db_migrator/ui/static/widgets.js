@@ -1,0 +1,155 @@
+export const $ = (s, root = document) => root.querySelector(s);
+export const esc = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
+export const clone = structuredClone.bind(window);
+export const json = (v) => JSON.stringify(v, null, 2);
+export const list = (v) =>
+  (v || "")
+    .split(/[,，]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+export const join = (x) => (Array.isArray(x) ? x.join(", ") : x || "");
+export function parse(text, label = "JSON") {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    throw Error(label + " 的 JSON 格式有误，" + e.message);
+  }
+}
+const shapes = {
+  db: "M4 5c0-4.5 16-4.5 16 0S4 9.5 4 5v14c0 4.5 16 4.5 16 0V5M4 12c0 4.5 16 4.5 16 0",
+  grid: "M3 4h18v16H3zM3 9h18M9 9v11",
+  plus: "M12 5v14M5 12h14",
+  x: "M6 6l12 12M6 18L18 6",
+  check: "M4 12l5 5L20 6",
+  right: "M5 12h14m-6-6 6 6-6 6",
+  left: "M19 12H5m6-6-6 6 6 6",
+  up: "m6 15 6-6 6 6",
+  down: "m6 9 6 6 6-6",
+  next: "m9 6 6 6-6 6",
+  terminal: "M3 4h18v16H3zM7 9l3 3-3 3m6 0h4",
+  code: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+  save: "M4 3h13l4 4v14H3V3h1M7 3v6h9V3M7 21v-7h10v7",
+  edit: "m14 6 4 4M4 20l5-1L21 7l-4-4L5 15z",
+  trash: "M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7",
+  refresh: "M21 5v6h-6m6 0a9 9 0 1 0-2 7",
+  settings: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
+  layers: "m2 7 10-5 10 5-10 5zm0 5 10 5 10-5M2 17l10 5 10-5",
+  link: "m9 15 6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 1 1-7-7l3-3",
+  play: "M6 4v16l14-8z",
+  search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6",
+  file: "M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6",
+  key: "M14 13a5.5 5.5 0 1 0-3-3l-8 8v3h4v-3h3v-2zM16 7h1",
+  info: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.5",
+  copy: "M9 8h12v13H9zM5 16H3V3h12v2",
+  wand: "m3 18 11-11 3 3L6 21zM10 11l3 3M6 3v4M4 5h4m11-3v4m-2-2h4m-1 10v4m-2-2h4",
+  arrow: "M3 8h17l-4-4M21 16H4l4 4",
+  shield: "M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6",
+  download: "M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6",
+  menu: "M3 6h18M3 12h18M3 18h18",
+};
+export const icon = (name, size = 17) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${shapes[name] || ""}"/></svg>`;
+export const btn = (action, label, svg = "", cls = "", off = false, title = "") =>
+  `<button type="button" data-do="${esc(action)}" class="${cls}" ${off ? "disabled" : ""} ${title ? 'title="' + esc(title) + '" aria-label="' + esc(title) + '"' : ""}>${svg ? icon(svg) : ""}${esc(label)}</button>`;
+export const tool = (action, svg, title, cls = "") => btn(action, "", svg, "tool " + cls, false, title);
+export const tag = (text, cls = "") => `<span class="tag ${cls}">${esc(text)}</span>`;
+export const help = (s, cls = "") =>
+  `<div class="help ${cls}">${icon("info")}<span>${esc(s)}</span></div>`;
+export const label = (name, inner, hint = "", wide = false) =>
+  `<label class="control ${wide ? "wide" : ""}"><span>${esc(name)}</span>${inner}${hint ? "<small>" + esc(hint) + "</small>" : ""}</label>`;
+export function input(key, name, value = "", opts = {}) {
+  const {
+    hint,
+    wide,
+    choices = [],
+    type = "text",
+    placeholder = "",
+    readonly = false,
+    required = false,
+  } = opts;
+  const items = choices.length
+    ? `<datalist id="l-${key}">${choices.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>`
+    : "";
+  return label(
+    name,
+    `<input name="${key}" type="${type}" placeholder="${esc(placeholder)}" value="${esc(value)}" ${items ? 'list="l-' + key + '"' : ""} ${readonly ? "readonly" : ""} ${required ? "required" : ""}>${items}`,
+    hint,
+    wide,
+  );
+}
+export const options = (items, selected) =>
+  (Array.isArray(items) ? items.map((x) => [x, x]) : Object.entries(items))
+    .map(
+      ([v, n]) =>
+        `<option value="${esc(v)}" ${String(v) === String(selected) ? "selected" : ""}>${esc(n)}</option>`,
+    )
+    .join("");
+export const select = (k, n, v, items, hint = "", wide = false) =>
+  label(n, `<select name="${k}">${options(items, v)}</select>`, hint, wide);
+export const area = (k, n, v, hint = "", rows = 4) =>
+  label(n, `<textarea rows="${rows}" name="${k}" spellcheck="false">${esc(v)}</textarea>`, hint, true);
+export const check = (k, n, v) =>
+  `<label class="check"><input type="checkbox" name="${k}" ${v ? "checked" : ""}>${esc(n)}</label>`;
+export const field = (form, k) => form.elements.namedItem(k);
+export const val = (form, k) => field(form, k)?.value.trim() || "";
+export const modal = $("#modal");
+export function dialog(title, html, apply, submit = "应用", kind = "") {
+  modal.className = kind;
+  modal.innerHTML = `<form autocomplete="off"><header><h2>${esc(title)}</h2>${tool("close", "x", "关闭")}</header><div class="body">${html}</div><div class="error" role="alert" hidden></div><footer>${btn("close", apply ? "取消" : "关闭")}${apply ? `<button type="submit" class="primary">${esc(submit)}</button>` : ""}</footer></form>`;
+  const form = $("form", modal);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!apply) return;
+    const button = $("[type=submit]", form);
+    button.disabled = true;
+    try {
+      await apply(form);
+      modal.close();
+    } catch (e) {
+      notice(e.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  if (!modal.open) modal.showModal();
+  return form;
+}
+modal.addEventListener("close", () => {
+  modal.replaceChildren();
+});
+let timer;
+export function notice(text, error = false) {
+  if (error && modal.open) {
+    const box = $(".error", modal);
+    box.hidden = false;
+    box.textContent = text;
+    return;
+  }
+  const el = $("#notice");
+  clearTimeout(timer);
+  el.className = error ? "bad" : "ok";
+  el.textContent = text;
+  timer = setTimeout(
+    () => {
+      el.textContent = "";
+    },
+    error ? 7800 : 3200,
+  );
+}
+export async function request(action, data = {}) {
+  const res = await fetch("/api/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Studio": $("meta[name=token]").content },
+    body: JSON.stringify(data),
+  });
+  if (res.status === 403) throw Error("服务已重新启动，请刷新页面");
+  if (!res.headers.get("content-type")?.includes("application/json"))
+    throw Error("本地服务异常，请检查终端");
+  const r = await res.json();
+  if (!res.ok) throw Error(r.error);
+  return r;
+}

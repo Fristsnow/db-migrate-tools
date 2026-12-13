@@ -111,6 +111,20 @@ def manager(ctx):
 
 @app.command()
 @guarded
+def ui(
+    ctx: typer.Context,
+    port: Annotated[int, typer.Option(min=0, max=65535, help="本地端口，0 自动分配")] = 8765,
+    no_open: Annotated[bool, typer.Option("--no-open", help="不自动启动浏览器")] = False,
+):
+    """在本机打开可视化迁移工作台，使用与终端相同的配置和迁移引擎。"""
+    from .ui.server import serve
+
+    settings, demo_mode = ctx.obj
+    serve(settings.migration_config, demo_mode, port, not no_open)
+
+
+@app.command()
+@guarded
 def demo():
     """在 demo 目录创建两个独立的示例数据库。"""
     create_demo()
