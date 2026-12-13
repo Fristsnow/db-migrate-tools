@@ -2,11 +2,28 @@ from contextlib import contextmanager
 
 import sqlalchemy as sa
 
-from db_migrator.config.settings import SourceDatabaseSettings, TargetDatabaseSettings
+from db_migrator.config.settings import (
+    DEFAULT_DRIVERS,
+    SourceDatabaseSettings,
+    TargetDatabaseSettings,
+)
 
 
 def engine(url, source=False):
-    db = sa.create_engine(url, pool_pre_ping=True, pool_recycle=1800, hide_parameters=True)
+    try:
+        db = sa.create_engine(url, pool_pre_ping=True, pool_recycle=1800, hide_parameters=True)
+    except (ModuleNotFoundError, sa.exc.NoSuchModuleError) as exc:
+        side = "源库" if source else "目标库"
+        driver = sa.engine.make_url(url).drivername
+        recommended = DEFAULT_DRIVERS.get(driver.split("+")[0])
+        missing = exc.name if isinstance(exc, ModuleNotFoundError) else None
+        reason = f"缺少模块 {missing}" if missing else "无法加载数据库驱动"
+        fix = (
+            f"请将连接驱动设为 {recommended}"
+            if recommended and driver != recommended
+            else "请运行 uv sync --locked 并检查驱动配置"
+        )
+        raise ValueError(f"{side} {driver} {reason}，{fix}") from None
     if db.dialect.name == "sqlite":
 
         @sa.event.listens_for(db, "connect")

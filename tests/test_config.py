@@ -8,9 +8,10 @@ from pydantic import ValidationError
 from sqlalchemy import text
 
 from db_migrator.config.loader import load_plan
-from db_migrator.config.settings import TargetDatabaseSettings
+from db_migrator.config.settings import SourceDatabaseSettings, TargetDatabaseSettings
 from db_migrator.core.dependency import DependencyResolver
 from db_migrator.core.registry import transform_registry
+from db_migrator.database.engine import engine
 from db_migrator.database.keys import serialize_key
 from db_migrator.mappers.field import FieldMapper, RecordError
 from db_migrator.schemas.field import FieldMapping
@@ -89,6 +90,44 @@ def test_keys_and_secrets():
     )
     assert settings.build_url().password == "test@password"
     assert "test@password" not in str(settings.build_url())
+
+
+@pytest.mark.parametrize("settings", [SourceDatabaseSettings, TargetDatabaseSettings])
+@pytest.mark.parametrize(
+    ("short", "driver"),
+    [("mysql", "mysql+pymysql"), ("postgresql", "postgresql+psycopg")],
+)
+def test_default_drivers_for_fields_and_urls(settings, short, driver):
+    separate = settings(
+        _env_file=None, url=None, driver=short, database="example", port=3310
+    ).build_url()
+    complete = settings(
+        _env_file=None,
+        url=f"{short}://test:a%40b@localhost:3310/example?option=value",
+    ).build_url()
+    assert separate.drivername == complete.drivername == driver
+    assert separate.port == complete.port == 3310
+    assert complete.password == "a@b" and complete.query["option"] == "value"
+    db = engine(separate)
+    try:
+        assert db.dialect.driver == driver.split("+")[1]
+    finally:
+        db.dispose()
+
+
+def test_custom_driver_is_preserved_and_missing_module_is_actionable(monkeypatch):
+    url = TargetDatabaseSettings(
+        _env_file=None, url="mysql+mysqldb://test:secret@localhost/db"
+    ).build_url()
+    assert url.drivername == "mysql+mysqldb"
+
+    def missing(*args, **kwargs):
+        raise ModuleNotFoundError("secret", name="MySQLdb")
+
+    monkeypatch.setattr("sqlalchemy.create_engine", missing)
+    with pytest.raises(ValueError, match=r"目标库.*MySQLdb.*mysql\+pymysql") as error:
+        engine(url)
+    assert "secret" not in str(error.value)
 
 
 def test_graph(plan):

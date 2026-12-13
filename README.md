@@ -55,7 +55,7 @@ uv run migrate --demo report --format json
 
 ## 连接自己的数据库
 
-1. 将 [.env.example](.env.example) 复制为 `.env` 并填入连接信息。完整的 `SOURCE_DB_URL`、`TARGET_DB_URL` 优先于独立连接参数。MySQL 用 `mysql+pymysql`，PostgreSQL 用 `postgresql+psycopg`。建议源库使用只读账号，目标库使用独立的迁移账号。
+1. 将 [.env.example](.env.example) 复制为 `.env` 并填入连接信息。完整的 `SOURCE_DB_URL`、`TARGET_DB_URL` 优先于独立连接参数。驱动名或 URL 中的 `mysql` 和 `postgresql` 分别使用项目自带的 `mysql+pymysql` 和 `postgresql+psycopg`。显式指定的驱动和端口保持不变。同一 MySQL 实例上的两个库可以共用端口，分别填写数据库名即可。建议源库使用只读账号，目标库使用独立的迁移账号。
 2. 在目标库预先创建业务表和约束。`init` 和正式执行只自动创建缺少的迁移元数据表。MySQL 请用 InnoDB。用自己的任务替换示例，为每套源系统与目标版本分配独立的 `namespace`。同一个目标库和命名空间只运行一个迁移进程。
 3. 在测试副本中完成演练与核对。正式运行前备份目标库，使用稳定的源快照或停写窗口。全局选项 `--config 路径`、`--demo` 放在子命令之前。也可以用 `MIGRATION_CONFIG` 指定全局配置。
 
