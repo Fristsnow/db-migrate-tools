@@ -12,7 +12,9 @@ uv run --locked migrate --demo ui
 
 使用自己的数据库时运行 `uv run --locked migrate ui`。界面按 **连接数据库 → 配置任务 → 字段映射 → 关联关系 → 校验与执行** 引导操作。UI 与终端读写同一套 JSON，迁移共用同一个引擎。界面仅监听本机，无需安装 Node.js。
 
-[查看工作台操作指南](docs/ui.md) · [查看字段配置手册](docs/field-config.md)
+[查看工作台操作指南](docs/ui.md) · [部门名称转 ID 示例](docs/ui.md#lookup) · [查看字段配置手册](docs/field-config.md)
+
+在「字段映射」画布中，从源字段拖线到目标字段即可配置不同名的列。旧库存名称、新库存 ID 时，选择「查表取值」，指定目标库中的关联表、匹配列和返回列。映射关系保存为标准任务 JSON，终端可直接执行。
 
 ![字段映射工作台](docs/images/ui-fields.png)
 

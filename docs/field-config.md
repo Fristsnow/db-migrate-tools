@@ -126,7 +126,8 @@
   "mobile": " 000-000 ",
   "create_time": "2024-01-01 00:00:00",
   "role_ids": "1, 2,2,",
-  "is_del": 0
+  "is_del": 0,
+  "dept_name": "开发组"
 }
 ```
 
