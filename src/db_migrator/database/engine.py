@@ -34,10 +34,10 @@ def engine(url, source=False):
 
 
 @contextmanager
-def databases():
-    source = engine(SourceDatabaseSettings().build_url(), True)
+def databases(urls=None):
+    source = engine(urls[0] if urls else SourceDatabaseSettings().build_url(), True)
     try:
-        target = engine(TargetDatabaseSettings().build_url())
+        target = engine(urls[1] if urls else TargetDatabaseSettings().build_url())
         try:
             yield source, target
         finally:
