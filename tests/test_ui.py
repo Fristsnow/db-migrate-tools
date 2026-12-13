@@ -69,6 +69,39 @@ def test_ui_and_cli_share_saved_rules_and_results(studio):
     assert CliRunner().invoke(app, ["--demo", "verify"]).exit_code == 0
 
 
+def test_replace_id_mapping_with_name_lookup_and_reload(studio):
+    doc = studio.dispatch("open", {})["doc"]
+    connection = studio.dispatch("connect", {"create": True})["connection"]
+    user = next(t for t in doc["tasks"] if t["id"] == "user")
+    catalog = studio.dispatch(
+        "columns", {"connection": connection, "source": "old_user", "target": "sys_department"}
+    )
+    assert "dept_name" in {col["name"] for col in catalog["source"]}
+    assert [col["name"] for col in catalog["target"] if col["pk"]] == ["id"]
+    rule = {
+        "type": "lookup",
+        "source": "dept_name",
+        "target": "department_id",
+        "lookup": {"table": "sys_department", "match_field": "name", "return_field": "id"},
+        "on_missing": "error",
+    }
+    studio.dispatch("check-relation", rule)
+    user["relations"] = [rule]
+    saved = studio.dispatch("save", doc)
+    assert load_plan(saved["path"]).tasks["user"].relations[0].pairs == [("dept_name", "name")]
+    opts = {
+        "connection": connection,
+        "version": saved["version"],
+        "task": "user",
+        "dependencies": True,
+    }
+    preview = finish(studio, mode="dry-run", **opts)
+    assert [item["id"] for item in preview["plan"]] == ["department", "user"]
+    finish(studio, mode="run", confirmation=preview["confirmation"], **opts)
+    checks = finish(studio, mode="verify", **opts)["result"]["checks"]
+    assert checks["user"]["ok"] and checks["user"]["found"] == 2
+
+
 def test_validation_conflicts_and_read_only_preview(studio):
     doc = studio.workspace.read()
     before = doc["version"]

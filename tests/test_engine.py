@@ -140,6 +140,39 @@ def test_hook_revalidation_and_handler_transaction(manager, monkeypatch):
     assert scalar(manager.target, "SELECT count(*) FROM sys_role") == 0
 
 
+def test_name_lookup_rejects_ambiguous_and_missing_names(manager):
+    user = manager.plan.tasks["user"]
+    user.relations = [
+        LookupRelation(
+            type="lookup",
+            target="department_id",
+            source="dept_name",
+            lookup={"table": "sys_department", "match_field": "name", "return_field": "id"},
+        )
+    ]
+    manager.execute(manager.plan.select("department"))
+    edit(manager.target, "UPDATE sys_department SET name='开发组'")
+    with pytest.raises(RecordError, match="MULTIPLE_MATCHES"):
+        manager.execute([user], mode="dry-run")
+    edit(manager.target, "UPDATE sys_department SET name='其他' WHERE parent_id IS NULL")
+    with pytest.raises(RecordError, match="RELATION_NOT_FOUND"):
+        manager.execute([user], mode="dry-run")
+    assert scalar(manager.target, "SELECT COUNT(*) FROM sys_user") == 0
+    user.relations[0].on_missing = "null"
+    manager.execute([user])
+    assert (
+        scalar(manager.target, "SELECT department_id FROM sys_user WHERE username='test2'") is None
+    )
+    assert (
+        scalar(
+            manager.target,
+            "SELECT name FROM sys_user u JOIN sys_department d ON u.department_id=d.id "
+            "WHERE u.username='test1'",
+        )
+        == "开发组"
+    )
+
+
 def test_lookup_and_update(manager):
     task = manager.plan.tasks["user"]
     task.relations = [

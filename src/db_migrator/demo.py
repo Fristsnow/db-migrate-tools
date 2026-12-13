@@ -58,6 +58,7 @@ def populate(source, target):
         col("create_time", sa.DateTime),
         col("role_ids", string),
         col("is_del", integer),
+        col("dept_name", string),
     )
     order = sa.Table(
         "old_order",
@@ -128,6 +129,7 @@ def populate(source, target):
                     "create_time": datetime(2024, 1, i),
                     "role_ids": "1, 2,2," if i == 1 else "2",
                     "is_del": int(i == 3),
+                    "dept_name": {1: "开发组", 2: "总部"}.get(i),
                 }
                 for i in (1, 2, 3)
             ],
