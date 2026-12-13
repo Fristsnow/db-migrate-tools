@@ -1229,3 +1229,604 @@ pre {
     justify-self: end;
   }
 }
+
+/* The field columns and the rule rail share a grid so that the SVG can use real port coordinates. */
+.canvas-card {
+  --columns: minmax(0, 1fr) minmax(205px, 34%) minmax(0, 1fr);
+  --lane: 49px;
+  --board-line: #e2e9ee;
+}
+.map-top,
+.map-toggle,
+.wire-tip,
+.wire-heads,
+.wire-head > div,
+.wire-head label,
+.wire-legend,
+.wire-legend span,
+.wire-pair,
+.wire-actions,
+.lookup-title,
+.lookup-term {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.map-top {
+  padding: 13px 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 16px;
+}
+.map-top b {
+  color: var(--accent);
+}
+.map-top button.ghost {
+  font-size: 12px;
+}
+.wire-head .tool {
+  min-height: 24px;
+  width: 24px;
+  padding: 3px;
+}
+.wire-head .tool svg {
+  width: 14px;
+}
+.canvas-card.full-board {
+  position: fixed;
+  inset: 10px;
+  display: flex;
+  flex-direction: column;
+  z-index: 16;
+  box-shadow: 0 0 0 20px #192d3dcc;
+}
+body:has(.full-board) {
+  overflow: hidden;
+}
+.full-board .wire-viewport {
+  min-height: 0;
+  max-height: none;
+  flex: 1;
+}
+.canvas-card > .help {
+  margin: 0;
+}
+.map-toggle {
+  display: inline-flex;
+  background: #e9eff4;
+  border-radius: 9px;
+  padding: 4px;
+  gap: 2px;
+}
+.content > .map-toggle {
+  margin-bottom: 14px;
+}
+.map-toggle button {
+  color: var(--muted);
+  border: none;
+  min-height: 30px;
+  padding: 6px 12px;
+  background: transparent;
+  font-size: 13px;
+}
+.map-toggle .active {
+  color: var(--accent);
+  background: white;
+  box-shadow: 0 1px 4px #152d4720;
+  font-weight: 600;
+}
+.wire-tip {
+  background: #f1f8f7;
+  color: #376864;
+  padding: 8px 20px;
+  min-height: 38px;
+  font-size: 13px;
+}
+.wire-tip button {
+  color: var(--accent);
+  padding: 0;
+  margin-left: auto;
+  min-height: 20px;
+}
+.wire-heads,
+.wire-stage {
+  display: grid;
+  grid-template-columns: var(--columns);
+}
+.wire-heads {
+  gap: 0;
+  align-items: stretch;
+  border-bottom: 1px solid var(--board-line);
+}
+.wire-head {
+  padding: 15px 16px;
+  min-width: 0;
+}
+.wire-head.source {
+  color: #3863bb;
+}
+.wire-head.target {
+  color: var(--accent);
+}
+.wire-head strong {
+  font-size: 15px;
+  color: #193448;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.wire-head span {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.wire-head label {
+  margin-top: 10px;
+  gap: 7px;
+  background: #f6f9fb;
+  color: #73869b;
+  border: 1px solid #e5ecf2;
+  border-radius: 7px;
+  padding: 6px 9px;
+}
+.wire-head input {
+  border: none;
+  background: none;
+  min-height: 0;
+  padding: 0;
+  color: var(--dark);
+  outline: none;
+}
+.wire-head label:focus-within {
+  border-color: #49ad99;
+}
+.through {
+  color: #395565;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  gap: 3px;
+  background: #fafcfd;
+  border-inline: 1px solid var(--board-line);
+}
+.wire-viewport {
+  max-height: clamp(370px, 62vh, 870px);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.wire-stage {
+  position: relative;
+  user-select: none;
+  background: #fbfcfe radial-gradient(#d4dfe7 0.8px, transparent 1px) center/14px 14px;
+  isolation: isolate;
+  min-height: calc(4 * var(--lane));
+}
+.wire-stage .wire-from,
+.wire-stage .wire-to {
+  background: white;
+  min-width: 0;
+}
+.wire-from {
+  border-right: 1px solid var(--board-line);
+}
+.wire-to {
+  border-left: 1px solid var(--board-line);
+}
+.wire-stage p {
+  text-align: center;
+  padding: 22px 5px;
+  font-size: 12px;
+}
+.wire-stage .port-row {
+  display: flex;
+  position: relative;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  height: var(--lane);
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid #eff3f6;
+  padding: 0 18px;
+  background: transparent;
+  text-align: left;
+  color: #20394b;
+  font-size: 13px;
+  outline-offset: -3px;
+}
+.wire-from .port-row {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.port-row > svg {
+  color: #869cb0;
+}
+.port-row.wired > svg {
+  color: var(--accent);
+}
+.port-row small {
+  margin-left: auto;
+  max-width: 38%;
+  flex: none;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 11px;
+  color: #70869a;
+}
+.port-row .col-title,
+.wire-rule span {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.port-row .tag {
+  min-height: 18px;
+  font-size: 10px;
+  padding: 1px 5px;
+  flex: none;
+}
+.port-row.absent small {
+  color: #b75926;
+}
+.port {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #bacad7;
+  background: white;
+  z-index: 2;
+  box-shadow: 0 0 0 2px white;
+  touch-action: none;
+  cursor: crosshair;
+}
+.port:after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.wire-from .port {
+  right: -6.5px;
+}
+.wire-to .port {
+  left: -6.5px;
+}
+.port-row.wired .port {
+  background: #15977f;
+  border-color: white;
+  box-shadow: 0 0 0 1px #39ab96;
+}
+.port-row.selected .port,
+.port-row.hot .port,
+.port-row:hover .port,
+.port-row.drop .port {
+  box-shadow: 0 0 0 5px #29bc9933;
+  background: var(--accent);
+  border-color: white;
+}
+.wire-stage .port-row.hot,
+.wire-stage .port-row:not(:disabled):hover {
+  background: #eff9f6;
+  color: #087766;
+}
+.wire-stage .port-row.selected,
+.wire-stage .port-row.drop {
+  background: #ddf5ef;
+  box-shadow: inset 0 0 0 1.5px #20b398;
+  color: #086b5e;
+}
+.linking .wire-to .port-row {
+  cursor: copy;
+}
+.linking .wire-to .port {
+  border-color: #15a889;
+}
+.wire-labels {
+  pointer-events: none;
+  min-width: 0;
+}
+.rule-slot {
+  height: var(--lane);
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plain {
+  --tone: #13856e;
+  --tint: #edfbf6;
+  --stroke: #48ad97;
+}
+.transform {
+  --tone: #3965ba;
+  --tint: #edf4ff;
+  --stroke: #779de1;
+}
+.reference {
+  --tone: #a85f15;
+  --tint: #fff6e7;
+  --stroke: #daa05e;
+}
+.lookup {
+  --tone: #8050b9;
+  --tint: #f6efff;
+  --stroke: #a888dc;
+}
+.wire-rule {
+  z-index: 1;
+  position: relative;
+  pointer-events: auto;
+  border: 1px solid color-mix(in srgb, var(--stroke) 56%, white);
+  color: var(--tone);
+  background: var(--tint);
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  min-height: 28px;
+  max-width: 65%;
+  padding: 5px 10px;
+  gap: 5px;
+  box-shadow: 0 1px 3px #14243408;
+}
+.wire-rule.hot,
+.wire-rule:not(:disabled):hover {
+  color: white;
+  background: var(--tone);
+  border-color: var(--tone);
+}
+.wires {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.wires path {
+  fill: none;
+  stroke-linecap: round;
+}
+.wire-edge .ink {
+  stroke: var(--stroke);
+  stroke-width: 1.9;
+}
+.wire-edge .tip {
+  fill: var(--stroke);
+}
+.wire-edge .hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.highlight .wire-edge:not(.hot) {
+  opacity: 0.22;
+}
+.highlight .wire-rule:not(.hot) {
+  opacity: 0.72;
+}
+.wire-edge.hot .ink {
+  stroke: var(--tone);
+  stroke-width: 3;
+}
+.live-wire {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+.wire-legend {
+  gap: 18px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.wire-legend span {
+  gap: 6px;
+}
+.wire-legend span:before {
+  content: "";
+  width: 15px;
+  border-top: 3px solid var(--stroke);
+  border-radius: 4px;
+}
+.wire-pair {
+  justify-content: space-between;
+  background: #f2f6f9;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+}
+.wire-pair svg {
+  color: var(--accent);
+}
+.wire-pair b:last-child {
+  text-align: right;
+}
+.wire-actions {
+  gap: 14px;
+  margin-top: 14px;
+}
+.wire-subtitle {
+  margin-top: 21px;
+}
+.wire-choices {
+  display: grid;
+  gap: 10px;
+}
+.wire-choice {
+  white-space: normal;
+  text-align: left;
+  gap: 12px;
+  padding: 14px;
+  justify-content: flex-start;
+}
+.wire-choice i {
+  display: grid;
+  place-items: center;
+  background: var(--tint);
+  color: var(--tone);
+  height: 36px;
+  width: 36px;
+  border-radius: 9px;
+  flex: none;
+}
+.wire-choice > svg {
+  margin-left: auto;
+  color: #8293a5;
+}
+.wire-choice small {
+  font-size: 12px;
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.wire-choice:not(:disabled):hover {
+  border-color: var(--stroke);
+  background: var(--tint);
+}
+.lookup-box {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+}
+.lookup-title {
+  color: #6844a5;
+  gap: 6px;
+}
+.lookup-load {
+  font-size: 13px;
+  color: #8a5e1c;
+}
+.lookup-load:empty,
+#lookupTask:empty {
+  display: none;
+}
+.lookup-term {
+  align-items: end;
+  gap: 9px;
+}
+.lookup-term + .lookup-term {
+  margin-top: 12px;
+}
+.lookup-term .control {
+  flex: 1;
+}
+.lookup-term > b {
+  color: #6e8291;
+  line-height: 38px;
+}
+.lookup-box button.ghost {
+  justify-self: start;
+  color: var(--accent);
+  padding: 4px 0;
+}
+.lookup-box .help {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1180px) {
+  .canvas-card {
+    --columns: minmax(0, 1fr) minmax(185px, 31%) minmax(0, 1fr);
+  }
+  .wire-stage .port-row {
+    gap: 6px;
+    padding: 0 13px;
+  }
+  .port-row > svg {
+    display: none;
+  }
+  .wire-rule {
+    max-width: 74%;
+    padding: 5px 7px;
+  }
+}
+@media (max-width: 715px) {
+  .canvas-card {
+    --columns: minmax(0, 1fr) 25% minmax(0, 1fr);
+    --lane: 59px;
+  }
+  .wire-stage .port-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .port-row .col-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .port-row small {
+    margin: 0;
+    max-width: 100%;
+    font-size: 10px;
+  }
+  .port-row .tag,
+  .wire-rule svg,
+  .through small,
+  .wire-head span,
+  .wire-head > div > svg {
+    display: none;
+  }
+  .wire-rule {
+    font-size: 10px;
+    max-width: 82%;
+    padding: 3px 5px;
+    min-height: 25px;
+  }
+  .through {
+    font-size: 11px;
+  }
+  .wire-head {
+    padding: 10px 6px;
+  }
+  .wire-head strong {
+    font-size: 12px;
+  }
+  .wire-head input {
+    font-size: 11px;
+  }
+  .wire-head label {
+    padding: 5px 4px;
+    gap: 2px;
+  }
+  .wire-tip {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .map-top {
+    padding: 10px;
+    gap: 8px;
+  }
+  .map-top .check {
+    font-size: 12px;
+    min-height: 25px;
+  }
+  .map-toggle button {
+    padding: 5px 9px;
+  }
+  .map-toggle {
+    gap: 0;
+  }
+  .canvas-card footer {
+    gap: 5px;
+  }
+  .wire-legend {
+    gap: 8px;
+  }
+  .wire-legend span:before {
+    width: 9px;
+  }
+  .wire-viewport {
+    max-height: 61dvh;
+  }
+}

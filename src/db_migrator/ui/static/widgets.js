@@ -20,6 +20,7 @@ export function parse(text, label = "JSON") {
   }
 }
 const shapes = {
+  expand: "M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6",
   db: "M4 5c0-4.5 16-4.5 16 0S4 9.5 4 5v14c0 4.5 16 4.5 16 0V5M4 12c0 4.5 16 4.5 16 0",
   grid: "M3 4h18v16H3zM3 9h18M9 9v11",
   plus: "M12 5v14M5 12h14",
@@ -152,4 +153,264 @@ export async function request(action, data = {}) {
   const r = await res.json();
   if (!res.ok) throw Error(r.error);
   return r;
+}
+
+/** Render interactive SVG edges using the actual port positions after layout. */
+export function mountBoard(root, { source, target, rules, state, onLink, onRule }) {
+  const viewport = $(".wire-viewport", root),
+    stage = $(".wire-stage", root);
+  const left = $(".wire-from", stage),
+    right = $(".wire-to", stage),
+    middle = $(".wire-labels", stage);
+  const svg = $(".wires", stage),
+    note = $(".wire-note", root);
+  const pending = $("[name=pending]", root),
+    a = $("[name=findSource]", root),
+    b = $("[name=findTarget]", root);
+  const byTarget = new Map(rules.map((r) => [r.target, r]));
+  const used = new Set(rules.flatMap((r) => r.sources));
+  let picked = null,
+    drag = null,
+    links = [],
+    hover = null,
+    frame = 0;
+  const matches = (name, query) => name.toLowerCase().includes(query.trim().toLowerCase());
+  a.value = state.source || "";
+  b.value = state.target || "";
+  pending.checked = !!state.pending;
+
+  function column(c, side) {
+    const input = side === "source",
+      connected = input ? used.has(c.name) : byTarget.has(c.name);
+    const marker = c.pk ? tag("PK", "amber") : c.parent ? tag("FK", "purple") : "";
+    const hint = [
+      c.name,
+      c.type,
+      c.pk ? "主键" : "",
+      c.parent ? "外键 → " + c.parent : "",
+      c.nullable === false ? "非空" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const kind = c.pk ? "key" : c.parent ? "link" : "grid";
+    return `<button type="button" data-side="${side}" data-name="${esc(c.name)}" class="port-row ${connected ? "wired" : ""} ${c.absent ? "absent" : ""}" title="${esc(hint)}" aria-label="${input ? "源字段" : "目标字段"} ${esc(c.name)}">
+    ${icon(kind, 15)}<span class="col-title">${esc(c.name)}</span>${marker}<small>${esc(c.type)}</small><i class="port"></i></button>`;
+  }
+
+  function filter() {
+    state.source = a.value;
+    state.target = b.value;
+    state.pending = pending.checked;
+    const sources = source.filter((c) => matches(c.name, a.value) || c.name === picked);
+    const targets = target.filter(
+      (c) => matches(c.name, b.value) && (!pending.checked || !byTarget.has(c.name)),
+    );
+    left.innerHTML = sources.map((c) => column(c, "source")).join("") || "<p>没有匹配的源字段</p>";
+    right.innerHTML = targets.map((c) => column(c, "target")).join("") || "<p>没有匹配的目标字段</p>";
+    middle.innerHTML = targets
+      .map((c, i) => {
+        const r = byTarget.get(c.name);
+        if (!r) return '<div class="rule-slot"></div>';
+        return `<div class="rule-slot"><button type="button" data-link="${i}" class="wire-rule ${r.color}" title="${esc(r.detail)}" aria-label="配置 ${esc(r.target)} 的规则">${icon(r.icon, 14)}<span>${esc(r.label)}</span></button></div>`;
+      })
+      .join("");
+    const inputs = new Map([...left.querySelectorAll("button")].map((n) => [n.dataset.name, n]));
+    links = [...right.querySelectorAll("button")].map((out, i) => {
+      const rule = byTarget.get(out.dataset.name);
+      if (!rule) return null;
+      return {
+        rule,
+        out,
+        idx: i,
+        button: $("button", middle.children[i]),
+        inputs: rule.sources.map((n) => inputs.get(n)).filter(Boolean),
+      };
+    });
+    inform();
+    draw();
+    viewport.scrollTop = state.top || 0;
+  }
+  const bounds = (node, origin) => {
+    const r = node.getBoundingClientRect();
+    return { x: r.left - origin.left, y: r.top + r.height / 2 - origin.top, w: r.width };
+  };
+  function curve(x, y, to, end) {
+    const control = (to - x) * 0.52;
+    return `M${x},${y} C${x + control},${y} ${to - control},${end} ${to},${end}`;
+  }
+  function draw() {
+    const box = stage.getBoundingClientRect();
+    const paths = links.map((link) => {
+      if (!link) return "";
+      const { inputs, out, button, rule, idx } = link;
+      const mid = bounds(button, box),
+        last = bounds($(".port", out), box);
+      const lines = inputs.map((node) => {
+        const first = bounds($(".port", node), box);
+        const start = first.x + first.w / 2;
+        // Keep every rule in its own target row, even when many inputs converge.
+        return curve(start, first.y, mid.x, mid.y);
+      });
+      lines.push(curve(mid.x + mid.w, mid.y, last.x - 5, last.y));
+      const d = lines.join(" ");
+      return `<g data-link="${idx}" class="wire-edge ${rule.color}"><path class="hit" d="${d}"/><path class="ink" d="${d}"/><path class="tip" d="M${last.x - 9} ${last.y - 4}l7 4-7 4z"/></g>`;
+    });
+    svg.innerHTML = paths.join("") + '<path class="live-wire" />';
+    highlight(null);
+  }
+  function inform() {
+    note.textContent =
+      picked !== null
+        ? "已选 " + picked + "，点选右侧目标字段，按 Esc 取消。"
+        : "从左侧拖到右侧，或依次点选两个字段。点击连线可编辑或移除。";
+    $(".cancel-pick", root).hidden = picked === null;
+    root.classList.toggle("linking", picked !== null);
+  }
+  function highlight(el) {
+    hover = el;
+    const idx = el?.closest("[data-link]")?.dataset.link;
+    const node = el?.closest("[data-side]");
+    const from = node?.dataset.side === "source" ? node.dataset.name : picked;
+    const hot = new Set();
+    for (const link of links) {
+      if (!link) continue;
+      if (
+        idx !== undefined
+          ? Number(idx) === link.idx
+          : node === link.out || link.rule.sources.includes(from)
+      ) {
+        hot.add(link.idx);
+        hot.add(link.out);
+        for (const input of link.inputs) hot.add(input);
+      }
+    }
+    root.classList.toggle("highlight", hot.size > 0);
+    for (const el of stage.querySelectorAll("[data-link]"))
+      el.classList.toggle("hot", hot.has(Number(el.dataset.link)));
+    for (const el of stage.querySelectorAll("[data-side]")) {
+      el.classList.toggle("hot", hot.has(el));
+      el.classList.toggle("selected", el.dataset.side === "source" && picked === el.dataset.name);
+    }
+  }
+  function clear() {
+    picked = null;
+    inform();
+    highlight(null);
+  }
+  function connect(sourceName, targetName) {
+    const old = byTarget.get(targetName);
+    clear();
+    onLink(sourceName, targetName, old);
+  }
+  stage.onclick = (e) => {
+    const index = e.target.closest("[data-link]")?.dataset.link;
+    if (index !== undefined) {
+      clear();
+      onRule(links[Number(index)].rule);
+      return;
+    }
+    const row = e.target.closest("[data-side]");
+    if (!row) {
+      clear();
+      return;
+    }
+    const name = row.dataset.name;
+    if (row.dataset.side === "source") {
+      picked = picked === name ? null : name;
+      inform();
+      highlight(null);
+    } else if (picked !== null) connect(picked, name);
+    else if (byTarget.has(name)) onRule(byTarget.get(name));
+    else onLink("", name);
+  };
+  stage.onpointerover = (e) => {
+    if (drag) return;
+    const el = e.target.closest("[data-side],[data-link]");
+    if (hover !== el) highlight(el);
+  };
+  stage.onpointerleave = () => {
+    if (!drag) highlight(null);
+  };
+  stage.onpointerdown = (e) => {
+    const row = e.target.closest("[data-side=source]");
+    if (!row || !e.isPrimary || e.button !== 0) return;
+    if (e.pointerType === "touch" && !e.target.closest(".port")) return;
+    drag = { id: e.pointerId, row, x: e.clientX, y: e.clientY, active: false };
+    row.setPointerCapture(e.pointerId);
+  };
+  function move() {
+    if (!drag?.active) return;
+    const { row, cx, cy } = drag;
+    const box = stage.getBoundingClientRect(),
+      r = bounds($(".port", row), box);
+    $(".live-wire", svg).setAttribute("d", curve(r.x + r.w / 2, r.y, cx - box.left, cy - box.top));
+    const dst = document.elementFromPoint(cx, cy)?.closest("[data-side=target]");
+    if (dst !== drag.to) {
+      drag.to?.classList.remove("drop");
+      dst?.classList.add("drop");
+      drag.to = dst;
+    }
+    const view = viewport.getBoundingClientRect(),
+      top = viewport.scrollTop;
+    if (cy > view.bottom - 30) viewport.scrollTop += 9;
+    else if (cy < view.top + 30) viewport.scrollTop -= 9;
+    if (top !== viewport.scrollTop) frame = requestAnimationFrame(move);
+  }
+  stage.onpointermove = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+      drag.active = true;
+      picked = drag.row.dataset.name;
+      inform();
+      highlight(null);
+    }
+    drag.cx = e.clientX;
+    drag.cy = e.clientY;
+    cancelAnimationFrame(frame);
+    move();
+  };
+  function finish(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    const last = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    if (!last.active) return;
+    last.to?.classList.remove("drop");
+    $(".live-wire", svg).removeAttribute("d");
+    const dst = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-side=target]");
+    // Pointer capture directs the click following a drag back to its starting row.
+    stage.addEventListener("click", swallow, { once: true, capture: true });
+    setTimeout(() => stage.removeEventListener("click", swallow, true), 0);
+    if (dst && e.type === "pointerup") connect(last.row.dataset.name, dst.dataset.name);
+    else clear();
+  }
+  function swallow(e) {
+    e.stopImmediatePropagation();
+  }
+  stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = finish;
+  viewport.onscroll = () => {
+    state.top = viewport.scrollTop;
+  };
+  $(".cancel-pick", root).onclick = clear;
+  root.onkeydown = (e) => {
+    if (e.key === "Escape") {
+      if (picked !== null) clear();
+      else if (state.full) $("[data-do=full-board]", root).click();
+    }
+  };
+  a.oninput =
+    b.oninput =
+    pending.onchange =
+      () => {
+        state.top = 0;
+        filter();
+      };
+  filter();
+  const resize = new ResizeObserver(draw);
+  resize.observe(stage);
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+  };
 }

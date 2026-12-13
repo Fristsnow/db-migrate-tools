@@ -17,6 +17,7 @@ import {
   field,
   dialog,
   modal,
+  mountBoard,
   notice,
   request,
 } from "./widgets.js";
@@ -36,7 +37,7 @@ const steps = ["连接数据库", "配置任务", "字段映射", "关联关系"
 const hints = [
   "确认源库和目标库，测试连接后读取可用的数据表。",
   "指定数据来源、目标表与写入策略，为每组迁移规则建立任务。",
-  "为每个目标列选择取值方式，按顺序添加转换规则。",
+  "手动连接不同名的字段。旧值是名称、目标需要 ID 时，选择「查表取值」。",
   "通过旧键引用已生成的标识，或按业务字段查找目标记录。",
   "核对任务范围，先模拟迁移，确认结果后再写入目标库。",
 ];
@@ -50,6 +51,10 @@ const modes = {
   status: "最近报告",
 };
 const app = $("#app");
+let canvasView = true,
+  boardState = {},
+  disposeBoard,
+  undoLink;
 let doc,
   demo,
   create,
@@ -91,20 +96,23 @@ const empty = (title, text, action = "") =>
   `<div class="empty">${icon("layers", 30)}<h3>${esc(title)}</h3><p>${esc(text)}</p>${action}</div>`;
 const row = (name, val) => `<div class="kv"><span>${esc(name)}</span><b>${esc(val ?? "—")}</b></div>`;
 function reset() {
+  undoLink = null;
   confirmation = null;
   job = null;
   validated = false;
 }
-function change(index, dest) {
+function change(index, dest, previous) {
   if (index !== undefined) idx = index;
   if (!task() || ref()?.enabled === false) scope = "all";
   document.body.classList.remove("showMenu");
   if (dest) page = dest;
   dirty = true;
   reset();
+  undoLink = previous;
   search = "";
+  if (dest === 2 || dest === 3) cols = { source: [], target: [] };
   render();
-  if (dest === 2) loadColumns();
+  if (dest === 2 || dest === 3) loadColumns();
 }
 function nav(step) {
   if (isBusy()) return;
@@ -119,7 +127,11 @@ async function loadColumns() {
   const key = ++seq;
   if (!task() || !connection) return;
   try {
-    const result = await request("columns", { connection, ...pair() });
+    const tables = pair();
+    for (const [i, side] of ["source", "target"].entries()) {
+      if (!catalog[i].tables.includes(tables[side])) delete tables[side];
+    }
+    const result = await request("columns", { connection, ...tables });
     if (key === seq) {
       cols = result;
       render();
@@ -140,6 +152,8 @@ function sidebar() {
  <div class="local">${icon("shield")}本地工作台<span>${demo ? "演示模式" : "本机服务"}</span></div></div></aside><button data-do="menu" class="scrim" aria-label="关闭菜单"></button>`;
 }
 function render() {
+  disposeBoard?.();
+  disposeBoard = null;
   const t = task(),
     busy = isBusy();
   app.innerHTML =
@@ -170,6 +184,14 @@ function render() {
  ${page < 5 ? `<button class="primary" data-do="page:${page + 1}" ${!t && page >= 2 ? "disabled" : ""}>下一步　${steps[page]}${icon("right")}</button>` : ""}</div>
  </div></main>`;
   if (busy) app.querySelectorAll("button:not(.menu),select,input").forEach((el) => (el.disabled = true));
+  if (page === 3 && t && canvasView && !busy) {
+    disposeBoard = mountBoard($(".canvas-card"), {
+      ...boardModel(t),
+      state: boardState,
+      onLink: openWire,
+      onRule: (rule) => openWire("", rule.target, rule),
+    });
+  }
   if (page === 3 && $("#search")) {
     $("#search").value = search;
     $("#search").oninput = (e) => {
@@ -218,7 +240,7 @@ function filterRows() {
   });
   $("#none").hidden = n > 0;
 }
-function mappingPage(t) {
+function listPage(t) {
   const fields = t.fields || [],
     pk = t.target.primary_key || [];
   const assigned = new Set(
@@ -251,6 +273,235 @@ function mappingPage(t) {
  <footer><span>共 ${fields.length} 条映射</span>${t.target.id_strategy ? tag("主键 · " + t.target.id_strategy.type, "amber") : ""}<span class="spacer"></span>${btn("field", "添加字段", "plus", "ghost")}</footer></div>
  ${missing.length ? `<div class="hintline">尚未配置的目标列　${missing.map((c) => btn("missing:" + c.name, c.name + (c.parent ? " · 外键" : ""), "plus", "mini")).join("")}</div>` : ""}`;
 }
+
+function mappingPage(t) {
+  if (boardState.id !== t.id) boardState = { id: t.id };
+  const toggle = `<div class="map-toggle">${btn("view:canvas", "连线画布", "link", canvasView ? "active" : "") + btn("view:list", "字段列表", "grid", canvasView ? "" : "active")}</div>`;
+  if (!canvasView) return toggle + listPage(t);
+  const model = boardModel(t);
+  const assigned = new Set(model.rules.map((r) => r.target));
+  const total = model.target.length,
+    done = model.target.filter((c) => assigned.has(c.name)).length;
+  function heading(name, side, count) {
+    const isSource = side === "source";
+    return `<div class="wire-head ${side}"><div>${icon("grid", 18)}<strong title="${esc(name)}">${esc(name)}</strong>${tool("edit-tables", "edit", isSource ? "修改源表" : "修改目标表")}<span>${isSource ? "源" : "目标"} · ${count}</span></div>
+    <label>${icon("search", 14)}<input name="${isSource ? "findSource" : "findTarget"}" type="search" placeholder="搜索${isSource ? "源" : "目标"}字段" autocomplete="off"></label></div>`;
+  }
+  const missing =
+    connection &&
+    ((t.source.table && !catalog[0].tables.includes(t.source.table)) ||
+      !catalog[1].tables.includes(t.target.table));
+  return `<div class="canvas-card card ${boardState.full ? "full-board" : ""}">
+  <div class="map-top">${toggle}<div class="spacer"></div>${undoLink ? btn("undo-link", "撤销连线", "left", "ghost") : ""}<b>已配置 ${done} / ${total}</b>${check("pending", "只看未配置目标", false)}${btn("full-board", boardState.full ? "收起画布" : "展开画布", "expand", "mini")}</div>
+  ${missing ? help("当前任务的表与已连接数据库不一致。请点击表名旁的编辑按钮，或在新方案中选择实际表。", "warn") : ""}
+  <div class="wire-tip">${icon("info", 15)}<span class="wire-note"></span><button type="button" class="cancel-pick ghost" hidden>取消选择</button></div>
+  <div class="wire-heads">
+    ${heading(t.source.table || t.source.sql_file, "source", model.source.length)}
+    <div class="through"><strong>字段处理</strong><small>点击规则查看详情</small></div>
+    ${heading(t.target.table, "target", total)}
+  </div>
+  <div class="wire-viewport">
+    <div class="wire-stage">
+      <svg class="wires" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+      <div class="wire-from"></div><div class="wire-labels"></div><div class="wire-to"></div>
+    </div>
+  </div>
+  <footer><div class="wire-legend"><span class="plain">直接映射</span><span class="transform">转换与字典</span><span class="lookup">查表取值</span><span class="reference">关联</span></div>
+  <div class="spacer"></div>${btn("lookup", "按名称查 ID", "search", "ghost") + btn("relation", "添加关联", "link", "ghost")}</footer>
+  </div>${!connection ? help("当前仅展示配置中已有的列。连接数据库后可读取两侧全部表字段。") : !t.source.table ? help("SQL 来源展示已声明的列。查询中其他别名可通过「添加字段」手动输入。") : ""}
+  ${model.source.concat(model.target).some((c) => c.absent) ? help("标记为「列不存在」的字段来自现有配置，请重新连线或检查表名。", "warn") : ""}`;
+}
+
+function boardModel(t) {
+  const rules = [];
+  function add(group, index, row, sources, label, color, ico, detail = "") {
+    const keys = [sources].flat().filter(Boolean);
+    rules.push({
+      group,
+      index,
+      row,
+      target: row.target,
+      sources: keys,
+      label,
+      color,
+      icon: ico,
+      detail: [keys.join(" + "), detail || label, row.target].filter(Boolean).join(" → "),
+    });
+  }
+  for (const [i, f] of (t.fields || []).entries()) {
+    const parts = (f.transforms || []).map((m) =>
+      m.name === "uuid4"
+        ? "UUIDv4" + (m.params?.format === "hex" ? " · hex" : "")
+        : transformLabels[m.name] || m.name,
+    );
+    if (f.dictionary || f.dictionary_file) parts.unshift("字典映射");
+    if ("constant" in f) parts.unshift("常量 " + JSON.stringify(f.constant));
+    if ("default" in f) parts.push("默认 " + JSON.stringify(f.default));
+    add(
+      "field",
+      i,
+      f,
+      f.source || f.sources,
+      parts.length ? parts[0] + (parts.length > 1 ? " +" + (parts.length - 1) : "") : "直接映射",
+      parts.length ? "transform" : "plain",
+      parts.length ? "settings" : "right",
+      parts.join(" → "),
+    );
+  }
+  for (const [i, r] of (t.relations || []).entries()) {
+    if (r.type === "lookup") {
+      const q = r.lookup,
+        terms = q.conditions?.length ? q.conditions : [{ source: r.source, target: q.match_field }];
+      add(
+        "relation",
+        i,
+        r,
+        terms.map((p) => p.source),
+        q.table + "." + q.return_field,
+        "lookup",
+        "search",
+        q.table + " (" + terms.map((p) => p.target).join(", ") + ") → " + q.return_field,
+      );
+    } else
+      add(
+        "relation",
+        i,
+        r,
+        r.source,
+        relTypes[r.type],
+        "reference",
+        "link",
+        [relTypes[r.type], r.reference_task, r.reference_field].filter(Boolean).join(" · "),
+      );
+  }
+  const s = t.target.id_strategy;
+  if (s)
+    add(
+      "strategy",
+      0,
+      { target: t.target.primary_key[0] },
+      s.type === "preserve"
+        ? s.source || t.source.primary_key[0]
+        : s.type === "uuid5"
+          ? s.source_fields || t.record_key || t.source.primary_key
+          : [],
+      "主键 · " + s.type,
+      "transform",
+      "key",
+    );
+  function merge(columns, keys, primary, virtual) {
+    const result = new Map(columns.map((c) => [c.name, c]));
+    for (const k of keys) {
+      if (!k || result.has(k)) continue;
+      const absent = columns.length > 0 && k !== virtual;
+      result.set(k, {
+        name: k,
+        type: absent ? "列不存在" : k === virtual ? "展开列" : "",
+        pk: primary.includes(k),
+        absent,
+      });
+    }
+    return [...result.values()];
+  }
+  const source = merge(
+    cols.source,
+    [
+      ...t.source.primary_key,
+      ...(t.source.cursor || []),
+      ...(t.record_key || []),
+      ...(t.source.filters || []).map((f) => f.field),
+      t.expand?.source,
+      t.expand?.output,
+      ...rules.flatMap((r) => r.sources),
+    ],
+    t.source.primary_key,
+    t.expand?.output,
+  );
+  const target = merge(
+    cols.target,
+    [...t.target.primary_key, ...rules.map((r) => r.target)],
+    t.target.primary_key,
+  );
+  return { source, target, rules };
+}
+
+function wireContext() {
+  const previous = task(),
+    draft = clone(previous);
+  return {
+    ...ctx(),
+    t: draft,
+    change() {
+      if (previous !== task()) return;
+      doc.tasks[idx] = draft;
+      change(undefined, undefined, { previous, dirty });
+    },
+  };
+}
+function openWire(source, target, old) {
+  const t = task(),
+    meta = cols.target.find((c) => c.name === target);
+  const selected = source || old?.sources[0] || "";
+  const editing = old && !source;
+  const choice = (type, title, desc, ico) =>
+    `<button type="button" class="wire-choice ${type}" data-choice="${type}"><i>${icon(ico, 19)}</i><span><b>${title}</b><small>${desc}</small></span>${icon("next", 15)}</button>`;
+  const form = dialog(
+    editing ? "编辑连线" : old ? "替换连线" : "配置连线",
+    `<div class="wire-pair"><b>${esc(source || old?.sources.join(" + ") || "选择来源")}</b>${icon("right")}<b>${esc(target)}</b></div>
+  ${old ? help((editing ? "当前规则　" : "应用后将替换原规则　") + old.detail, editing ? "" : "warn") : ""}
+  ${editing ? `<div class="wire-actions">${old.group === "strategy" ? btn("edit-tables", "编辑主键策略", "edit", "accent") : btn(old.group + ":" + old.index, "编辑规则", "edit", "accent") + btn("delete-" + old.group + ":" + old.index, "移除连线", "trash", "danger")}</div>` : ""}
+  <h3 class="wire-subtitle">${editing ? "改用其他方式" : "如何写入目标字段"}</h3>
+  <div class="wire-choices">
+  ${selected ? choice("plain", "直接映射", "原值写入，允许新旧列名不同。", "right") : ""}
+  ${choice("transform", "字段处理", "转换格式、生成 UUID、合并列或配置字典与常量。", "settings")}
+  ${choice("lookup", "查表取值 · 名称转 ID", "在目标库的另一张表中按名称等条件匹配，取出 ID。", "search")}
+  ${choice("reference", "引用迁移任务", "用旧编号找到父任务生成的新主键或标识。", "link")}
+  </div>`,
+  );
+  form.querySelector(".wire-choices").onclick = async (e) => {
+    const button = e.target.closest("[data-choice]");
+    if (!button) return;
+    const choice = button.dataset.choice;
+    // Only publish an edited copy once its new rule has passed validation.
+    const context = { ...wireContext(), lockedTarget: target };
+    const copy = context.t;
+    if (old?.group === "strategy") delete copy.target.id_strategy;
+    else if (old) copy[old.group === "field" ? "fields" : "relations"].splice(old.index, 1);
+    const pair = { source: selected, target };
+    if (choice === "plain") {
+      button.disabled = true;
+      try {
+        await request("check-field", pair);
+        if (!form.isConnected) return;
+        (copy.fields ??= []).push(pair);
+        context.change();
+        modal.close();
+      } catch (e) {
+        notice(e.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    } else if (choice === "transform") {
+      const seed = old?.group === "field" && "source" in old.row ? { ...old.row, ...pair } : pair;
+      editField(context, -1, seed);
+    } else {
+      const lookup = choice === "lookup";
+      const ref = doc.tasks.find((x) => x?.target.table === meta?.parent);
+      editRelation(
+        context,
+        -1,
+        lookup
+          ? { ...pair, type: "lookup", lookup: { table: meta?.parent } }
+          : {
+              ...pair,
+              type: ref?.id === t.id ? "self_reference" : "id_mapping",
+              reference_task: ref?.id,
+              phase: ref?.id === t.id ? "deferred" : "immediate",
+            },
+      );
+    }
+  };
+}
 function relationPage(t) {
   return `<article class="card"><header>${tableNames(t)}</header>
  ${
@@ -260,9 +511,12 @@ function relationPage(t) {
          join(r.source) ||
          join(r.lookup?.conditions?.map((x) => x.source)) ||
          (value(r.constant) ?? r.name);
+       const match = r.lookup
+         ? join(r.lookup.conditions?.map((x) => x.target) || r.lookup.match_field)
+         : "";
        const ref = r.reference_task || r.lookup?.table || r.name || "固定值";
        return `<div class="relation"><div class="inline">${tag(relTypes[r.type], "green") + tag(r.phase === "deferred" || r.type === "deferred" ? "延迟回填" : "立即解析")}<span class="spacer"></span>${actions("relation", i, "关联")}</div>
- <div class="flow"><div><small>源字段 / 取值</small><b>${esc(src)}</b></div>${icon("right")}<div><small>${r.lookup ? "目标表查找" : "引用规则"}</small><b>${esc(ref)}${esc(r.reference_field ? "." + r.reference_field : r.lookup ? "." + r.lookup.return_field : "")}</b></div>${icon("right")}<div><small>写入目标列</small><b>${esc(r.target)}</b></div></div>
+ <div class="flow"><div><small>源字段 / 取值</small><b>${esc(src)}</b></div>${icon("right")}<div><small>${r.lookup ? "匹配列 · " + esc(match) : "引用规则"}</small><b>${esc(ref)}${esc(r.reference_field ? "." + r.reference_field : r.lookup ? "." + r.lookup.return_field : "")}</b></div>${icon("right")}<div><small>写入目标列</small><b>${esc(r.target)}</b></div></div>
  ${r.type !== "constant" ? `<small>匹配失败　${esc(r.on_missing || "error")}　 ·　${r.required === false ? "允许空输入" : "检查空输入"}</small>` : ""}</div>`;
      })
      .join("") ||
@@ -544,6 +798,24 @@ async function handle(action) {
   if (cmd === "close") return modal.close();
   if (cmd === "menu") return document.body.classList.toggle("showMenu");
   if (cmd === "page") return nav(i);
+  if (cmd === "view") {
+    canvasView = arg === "canvas";
+    boardState.full = false;
+    render();
+    return;
+  }
+  if (cmd === "edit-tables") return taskDialog(ctx(), false, 3);
+  if (cmd === "undo-link" && undoLink) {
+    doc.tasks[idx] = undoLink.previous;
+    dirty = undoLink.dirty;
+    reset();
+    return render();
+  }
+  if (cmd === "full-board") {
+    boardState.full = !boardState.full;
+    return render();
+  }
+  if (cmd === "lookup") return editRelation(wireContext(), -1, { type: "lookup" });
   if (cmd === "task") {
     idx = i;
     seq++;
@@ -557,8 +829,8 @@ async function handle(action) {
   if (cmd === "project") return projectDialog(ctx());
   if (cmd === "projects") return switchProject();
   if (cmd === "new" || cmd === "settings") return taskDialog(ctx(), cmd === "new");
-  if (cmd === "field") return editField(ctx(), i);
-  if (cmd === "relation") return editRelation(ctx(), i);
+  if (cmd === "field") return editField(page === 3 ? wireContext() : ctx(), i);
+  if (cmd === "relation") return editRelation(page === 3 ? wireContext() : ctx(), i);
   if (cmd === "expand") return expandDialog(ctx());
   if (cmd === "rules") return rulesDialog(ctx());
   if (cmd === "auto") return recommend();
@@ -582,13 +854,14 @@ async function handle(action) {
     );
   }
   if (cmd.startsWith("delete-")) {
-    const rows = cmd === "delete-field" ? t.fields : t.relations;
+    const context = page === 3 ? wireContext() : ctx();
+    const rows = cmd === "delete-field" ? context.t.fields : context.t.relations;
     dialog(
       "删除规则",
       help("将移除目标列 " + rows[i].target + " 的赋值规则。保存后生效。"),
       () => {
         rows.splice(i, 1);
-        change();
+        context.change();
       },
       "删除",
     );
